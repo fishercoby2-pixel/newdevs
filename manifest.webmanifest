@@ -1,0 +1,63 @@
+{
+  "name": "NewDevs — Vibe Coding Think Tank & Maker Clubhouse",
+  "short_name": "NewDevs",
+  "description": "A nostalgic, low-ego clubhouse for vibe coders to share creations, remix builds, and chat in the Lobby Shoutbox.",
+  "start_url": "./index.html?mode=app&source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "portrait-primary",
+  "background_color": "#d8d6ce",
+  "theme_color": "#2b2e34",
+  "categories": ["social", "developer", "creativity"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Share Creation",
+      "short_name": "Share",
+      "description": "Post a new build or WIP to NewDevs",
+      "url": "./index.html?mode=app&action=share",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Lobby Shoutbox",
+      "short_name": "Shoutbox",
+      "description": "Jump straight into the live clubhouse chat",
+      "url": "./index.html?mode=app&tab=shout",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "In the Kitchen (WIP)",
+      "short_name": "WIPs",
+      "description": "Browse half-baked experiments looking for feedback",
+      "url": "./index.html?mode=app&tab=builds&filter=wip",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Weekend Jam #14",
+      "short_name": "Jam #14",
+      "description": "See Tiny Daily Utilities entries",
+      "url": "./index.html?mode=app&tab=builds&filter=jam14",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>NewDevs — Vibe Coding Think Tank &amp; Maker Clubhouse</title>
+  <meta name="description" content="A nostalgic, low-ego clubhouse for vibe coders to share creations, remix builds, and chat in the Lobby Shoutbox.">
+  <meta name="theme-color" content="#2b2e34">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NewDevs">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=IBM+Plex+Mono:wght@400;600;700&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page-shell">
+    <!-- Top Utility Strip -->
+    <div class="utility-bar">
+      <div class="utility-left">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>Welcome, <strong id="active-user-label">Guest</strong>!</span>
+        <button type="button" class="link-btn-light" id="change-handle-btn">[change handle]</button>
+        <span class="sep">|</span>
+        <button type="button" class="link-btn-light" id="open-pwa-mode-btn">[PWA App View]</button>
+        <button type="button" class="link-btn-light" id="install-pwa-btn">[Install App]</button>
+      </div>
+      <div class="utility-right">
+        <span id="stat-online">4 makers online</span>
+        <span class="sep">|</span>
+        <span id="stat-creations">7 creations</span>
+        <span class="sep">|</span>
+        <span id="stat-threads">5 threads</span>
+        <span class="sep">|</span>
+        <span id="live-clock" class="mono">--:--:--</span>
+      </div>
+    </div>
+
+    <!-- Classic Portal Masthead -->
+    <header class="masthead">
+      <a href="#lobby" class="brand" id="brand-home">
+        <svg class="brand-emblem" width="44" height="44" viewBox="0 0 22 22" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="0" y="0" width="22" height="22" fill="#2b2e34"/>
+          <rect x="1" y="1" width="20" height="20" fill="#f9f8f4"/>
+          <rect x="2" y="2" width="18" height="4" fill="#2b2e34"/>
+          <rect x="3" y="3" width="2" height="2" fill="#eeece4"/>
+          <rect x="6" y="3" width="2" height="2" fill="#1d4b8f"/>
+          <!-- Pixel N / retro terminal mark -->
+          <rect x="4" y="8" width="2" height="10" fill="#1b1d21"/>
+          <rect x="6" y="10" width="2" height="2" fill="#1b1d21"/>
+          <rect x="8" y="12" width="2" height="2" fill="#1b1d21"/>
+          <rect x="10" y="14" width="2" height="2" fill="#1b1d21"/>
+          <rect x="12" y="8" width="2" height="10" fill="#1b1d21"/>
+          <rect x="16" y="16" width="3" height="2" fill="#1d4b8f"/>
+          <rect x="16" y="8" width="2" height="2" fill="#52555d"/>
+          <rect x="17" y="10" width="2" height="2" fill="#52555d"/>
+          <rect x="16" y="12" width="2" height="2" fill="#52555d"/>
+        </svg>
+        <div class="brand-text">
+          <h1 class="brand-title">NewDevs</h1>
+          <div class="brand-tagline">The Vibe Coding Think Tank &amp; Maker Clubhouse</div>
+        </div>
+      </a>
+
+      <div class="masthead-actions">
+        <form class="search-form" id="search-form" role="search">
+          <label for="global-search" class="sr-only">Search creations, threads, or makers</label>
+          <input type="text" id="global-search" class="bevel-input" placeholder="search builds, notes, makers..." autocomplete="off">
+          <button type="submit" class="bevel-btn">Go</button>
+        </form>
+        <button type="button" class="bevel-btn bevel-btn-primary" id="share-creation-btn">+ Share Creation</button>
+      </div>
+    </header>
+
+    <!-- Folder-Style Tab Navigation -->
+    <nav class="tab-bar" aria-label="Primary sections">
+      <button type="button" class="folder-tab active" data-tab="lobby">Lobby</button>
+      <button type="button" class="folder-tab" data-tab="creations">Creations</button>
+      <button type="button" class="folder-tab" data-tab="kitchen">In the Kitchen</button>
+      <button type="button" class="folder-tab" data-tab="think-tank">Think Tank</button>
+      <button type="button" class="folder-tab" data-tab="jams">Weekend Jams</button>
+      <button type="button" class="folder-tab" data-tab="members">Members</button>
+      <div class="tab-bar-meta mono">EST. 2026 &middot; v0.1 BASELINE</div>
+    </nav>
+
+    <!-- Two-Column Portal Body -->
+    <div class="portal-body">
+      <main class="main-col" id="main-view" tabindex="-1">
+        <!-- Rendered by app.js -->
+      </main>
+
+      <aside class="sidebar-col" aria-label="Clubhouse sidebar">
+        <!-- Box 1: Makers Online Now -->
+        <section class="portal-box">
+          <div class="box-titlebar">
+            <span>Makers Online Now</span>
+            <span class="mono" id="sidebar-online-count">[4]</span>
+          </div>
+          <div class="box-content" id="sidebar-online"></div>
+        </section>
+
+        <!-- Box 2: Weekend Vibe Jam #14 -->
+        <section class="portal-box">
+          <div class="box-titlebar">
+            <span>Weekend Vibe Jam #14</span>
+            <span class="mono">[OPEN]</span>
+          </div>
+          <div class="box-content jam-sidebar-box">
+            <div class="jam-theme-label">CURRENT THEME:</div>
+            <div class="jam-theme-name">&ldquo;Tiny Daily Utilities&rdquo;</div>
+            <p class="jam-sidebar-desc">Build a 1-page tool you would actually keep open in a browser tab. Messy prototypes totally welcome.</p>
+            <div class="jam-countdown-well mono" id="jam-countdown">46h 18m left</div>
+            <div class="jam-sidebar-actions">
+              <button type="button" class="bevel-btn" id="browse-jam-btn">Browse Entries</button>
+              <button type="button" class="bevel-btn" id="submit-jam-btn">Enter Jam</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Box 3: Lobby Shoutbox -->
+        <section class="portal-box portal-box-shoutbox">
+          <div class="box-titlebar">
+            <span>Lobby Shoutbox</span>
+            <span class="mono" style="display:inline-flex;align-items:center;"><span class="status-dot" aria-hidden="true"></span>[LIVE]</span>
+          </div>
+          <div class="box-content shoutbox-box">
+            <div class="shout-list" id="shout-list" aria-live="polite"></div>
+            <form id="shout-form" class="shout-form">
+              <input type="text" id="shout-input" class="bevel-input" maxlength="160" placeholder="leave a quick note..." autocomplete="off">
+              <button type="submit" class="bevel-btn bevel-btn-primary">Post</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- Box 4: Think Tank Tables -->
+        <section class="portal-box">
+          <div class="box-titlebar">
+            <span>Think Tank Tables</span>
+            <button type="button" class="link-btn-light mono" id="clear-table-btn" hidden>[all]</button>
+          </div>
+          <div class="box-content" id="sidebar-tables"></div>
+        </section>
+      </aside>
+    </div>
+
+    <!-- Classic Webring Footer -->
+    <footer class="portal-footer">
+      <div class="webring-bar">
+        <button type="button" class="webring-link" id="webring-prev">&lt;&lt; Prev Maker</button>
+        <span class="sep">|</span>
+        <span class="webring-title"><strong>NewDevs</strong> Indie Webring</span>
+        <span class="sep">|</span>
+        <button type="button" class="bevel-btn bevel-btn-sm" id="webring-random">[Random Creation]</button>
+        <span class="sep">|</span>
+        <button type="button" class="webring-link" id="webring-next">Next Maker &gt;&gt;</button>
+      </div>
+      <div class="footer-meta">
+        <span>Minimal baseline prototype &mdash; handcrafted HTML/CSS/JS, zero trackers, localStorage only.</span>
+        <span class="sep">&middot;</span>
+        <button type="button" class="link-btn" id="reset-data-btn">[Reset Demo Data]</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Dedicated Realistic PWA App Mode Stage -->
+  <div id="pwa-stage" class="pwa-stage" hidden>
+    <div class="pwa-stage-toolbar" role="toolbar" aria-label="PWA preview controls">
+      <div class="pwa-stage-brand">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>NewDevs PWA App</span>
+      </div>
+      <div class="pwa-stage-btns">
+        <button type="button" class="bevel-btn bevel-btn-sm active" id="pwa-frame-phone-btn">Phone Frame (390px)</button>
+        <button type="button" class="bevel-btn bevel-btn-sm" id="pwa-frame-full-btn">Full-Width App</button>
+        <button type="button" class="bevel-btn bevel-btn-sm bevel-btn-primary" id="pwa-toolbar-install-btn">Install App</button>
+        <button type="button" class="bevel-btn bevel-btn-sm" id="exit-pwa-mode-btn">Back to Classic Web</button>
+      </div>
+    </div>
+
+    <div class="pwa-device-frame" id="pwa-device-frame">
+      <div class="pwa-status-strip" aria-hidden="true">
+        <span id="pwa-status-clock" class="mono">09:45</span>
+        <span class="pwa-speaker-notch"></span>
+        <span class="pwa-status-net" id="pwa-status-net">ONLINE</span>
+      </div>
+      <div id="pwa-app-root" class="pwa-app-root">
+        <!-- Rendered by app.js -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Root -->
+  <div id="modal-root" class="modal-backdrop" hidden></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
