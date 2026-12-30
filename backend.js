@@ -57,6 +57,7 @@
       joined: formatJoined(row.created_at),
       bio: row.bio || "",
       favoriteStack: row.favorite_stack || "",
+      currentStatus: row.current_status || "",
       color: row.color || "#1d4b8f",
       pattern: Array.isArray(row.pattern) && (row.pattern.length === 64 || row.pattern.length === 15)
         ? row.pattern
@@ -167,15 +168,23 @@
     }
   }
 
+  let hasCurrentStatusCol = true;
+  const MAKER_SELECT_BASE = "id, handle, bio, open_to, favorite_stack, color, pattern, is_admin, created_at";
+  const MAKER_SELECT_FULL = MAKER_SELECT_BASE + ", current_status";
+
   async function fetchMakers() {
     if (!client) return { makers: [], error: null };
     try {
-      const { data, error } = await client
+      let res = await client
         .from("makers")
-        .select("id, handle, bio, open_to, favorite_stack, color, pattern, is_admin, created_at")
+        .select(hasCurrentStatusCol ? MAKER_SELECT_FULL : MAKER_SELECT_BASE)
         .order("created_at", { ascending: false });
-      if (error) return { makers: [], error: friendlyError(error) };
-      return { makers: (data || []).map(mapMakerRow), error: null };
+      if (res.error && hasCurrentStatusCol && String(res.error.message || "").includes("current_status")) {
+        hasCurrentStatusCol = false;
+        res = await client.from("makers").select(MAKER_SELECT_BASE).order("created_at", { ascending: false });
+      }
+      if (res.error) return { makers: [], error: friendlyError(res.error) };
+      return { makers: (res.data || []).map(mapMakerRow), error: null };
     } catch (err) {
       return { makers: [], error: friendlyError(err) };
     }
@@ -184,13 +193,17 @@
   async function fetchMakerById(userId) {
     if (!client || !userId) return { maker: null, error: null };
     try {
-      const { data, error } = await client
+      let res = await client
         .from("makers")
-        .select("id, handle, bio, open_to, favorite_stack, color, pattern, is_admin, created_at")
+        .select(hasCurrentStatusCol ? MAKER_SELECT_FULL : MAKER_SELECT_BASE)
         .eq("id", userId)
         .maybeSingle();
-      if (error) return { maker: null, error: friendlyError(error) };
-      return { maker: mapMakerRow(data), error: null };
+      if (res.error && hasCurrentStatusCol && String(res.error.message || "").includes("current_status")) {
+        hasCurrentStatusCol = false;
+        res = await client.from("makers").select(MAKER_SELECT_BASE).eq("id", userId).maybeSingle();
+      }
+      if (res.error) return { maker: null, error: friendlyError(res.error) };
+      return { maker: mapMakerRow(res.data), error: null };
     } catch (err) {
       return { maker: null, error: friendlyError(err) };
     }
@@ -202,6 +215,7 @@
     if (!/^[a-zA-Z0-9_]{2,24}$/.test(cleanHandle)) {
       return { maker: null, error: "Handle must be 2-24 letters, numbers, or underscores (_)." };
     }
+    const cleanStatus = String(profile.currentStatus || "").trim().slice(0, 90);
     const payload = {
       id: userId,
       handle: cleanHandle,
@@ -213,34 +227,49 @@
         ? profile.pattern
         : [1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 1]
     };
+    if (hasCurrentStatusCol && profile.currentStatus !== undefined) {
+      payload.current_status = cleanStatus;
+    }
     try {
       const existing = await fetchMakerById(userId);
+      const sel = hasCurrentStatusCol ? MAKER_SELECT_FULL : MAKER_SELECT_BASE;
       let res;
       if (existing.maker) {
-        res = await client
-          .from("makers")
-          .update({
-            handle: payload.handle,
-            bio: payload.bio,
-            open_to: payload.open_to,
-            favorite_stack: payload.favorite_stack,
-            color: payload.color,
-            pattern: payload.pattern
-          })
-          .eq("id", userId)
-          .select("id, handle, bio, open_to, favorite_stack, color, pattern, is_admin, created_at")
-          .single();
+        const updateObj = {
+          handle: payload.handle,
+          bio: payload.bio,
+          open_to: payload.open_to,
+          favorite_stack: payload.favorite_stack,
+          color: payload.color,
+          pattern: payload.pattern
+        };
+        if (hasCurrentStatusCol && profile.currentStatus !== undefined) {
+          updateObj.current_status = cleanStatus;
+        }
+        res = await client.from("makers").update(updateObj).eq("id", userId).select(sel).single();
       } else {
-        res = await client
-          .from("makers")
-          .insert(payload)
-          .select("id, handle, bio, open_to, favorite_stack, color, pattern, is_admin, created_at")
-          .single();
+        res = await client.from("makers").insert(payload).select(sel).single();
       }
       if (res.error) return { maker: null, error: friendlyError(res.error) };
       return { maker: mapMakerRow(res.data), error: null };
     } catch (err) {
       return { maker: null, error: friendlyError(err) };
+    }
+  }
+
+  async function updateMakerStatus(userId, statusText) {
+    if (!client || !userId) return { error: "Please sign in first.", missingColumn: false };
+    const clean = String(statusText || "").trim().slice(0, 90);
+    if (!hasCurrentStatusCol) return { error: null, missingColumn: true };
+    try {
+      const { error } = await client.from("makers").update({ current_status: clean }).eq("id", userId);
+      if (error && String(error.message || "").includes("current_status")) {
+        hasCurrentStatusCol = false;
+        return { error: null, missingColumn: true };
+      }
+      return { error: error ? friendlyError(error) : null, missingColumn: false };
+    } catch (err) {
+      return { error: friendlyError(err), missingColumn: false };
     }
   }
 
@@ -959,6 +988,49 @@
     }
   }
 
+  /* ---------- Club Settings (Admin-Editable Bulletin & Weekend Jam) ---------- */
+
+  async function fetchClubSettings() {
+    if (!client) return { settings: {}, missingTable: false, error: null };
+    try {
+      const { data, error } = await client.from("club_settings").select("key, value, updated_at");
+      if (error) {
+        const msg = String(error.message || "");
+        const missing = error.code === "PGRST205" || msg.includes("club_settings") || msg.includes("does not exist");
+        return { settings: {}, missingTable: missing, error: missing ? null : friendlyError(error) };
+      }
+      const settings = {};
+      (data || []).forEach((row) => {
+        if (row && row.key) settings[row.key] = row.value;
+      });
+      return { settings, missingTable: false, error: null };
+    } catch (err) {
+      return { settings: {}, missingTable: false, error: friendlyError(err) };
+    }
+  }
+
+  async function saveClubSetting(key, value, userId) {
+    if (!client || !userId) return { error: "Please sign in as admin first.", missingTable: false };
+    try {
+      const { error } = await client
+        .from("club_settings")
+        .upsert({
+          key,
+          value,
+          updated_at: new Date().toISOString(),
+          updated_by: userId
+        }, { onConflict: "key" });
+      if (error) {
+        const msg = String(error.message || "");
+        const missing = error.code === "PGRST205" || msg.includes("club_settings") || msg.includes("does not exist");
+        return { error: missing ? null : friendlyError(error), missingTable: missing };
+      }
+      return { error: null, missingTable: false };
+    } catch (err) {
+      return { error: friendlyError(err), missingTable: false };
+    }
+  }
+
   window.NEWDEVS_BACKEND = {
     isConfigured,
     client,
@@ -974,6 +1046,9 @@
     fetchMakers,
     fetchMakerById,
     saveMyMaker,
+    updateMakerStatus,
+    fetchClubSettings,
+    saveClubSetting,
     fetchShouts,
     postShout,
     deleteShout,

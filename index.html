@@ -86,6 +86,7 @@
       <button type="button" class="folder-tab" data-tab="graveyard">Idea Graveyard</button>
       <button type="button" class="folder-tab" data-tab="think-tank">Think Tank</button>
       <button type="button" class="folder-tab" data-tab="jams">Weekend Jams</button>
+      <button type="button" class="folder-tab" data-tab="tools">Tools</button>
       <button type="button" class="folder-tab" data-tab="members">Members</button>
       <div class="tab-bar-meta mono">EST. 2026 &middot; v0.1 BASELINE</div>
     </nav>
@@ -106,21 +107,22 @@
           <div class="box-content" id="sidebar-online"></div>
         </section>
 
-        <!-- Box 2: Weekend Vibe Jam #14 -->
-        <section class="portal-box">
+        <!-- Box 2: Weekend Vibe Jam (Admin-editable) -->
+        <section class="portal-box" id="sidebar-jam-box">
           <div class="box-titlebar">
-            <span>Weekend Vibe Jam #14</span>
-            <span class="mono">[OPEN]</span>
+            <span id="sidebar-jam-title">Weekend Vibe Jam #14</span>
+            <span class="mono" id="sidebar-jam-badge">[OPEN]</span>
           </div>
           <div class="box-content jam-sidebar-box">
             <div class="jam-theme-label">CURRENT THEME:</div>
-            <div class="jam-theme-name">&ldquo;Tiny Daily Utilities&rdquo;</div>
-            <p class="jam-sidebar-desc">Build a 1-page tool you would actually keep open in a browser tab. Messy prototypes totally welcome.</p>
+            <div class="jam-theme-name" id="sidebar-jam-theme">&ldquo;Tiny Daily Utilities&rdquo;</div>
+            <p class="jam-sidebar-desc" id="sidebar-jam-desc">Build a 1-page tool you would actually keep open in a browser tab. Messy prototypes totally welcome.</p>
             <div class="jam-countdown-well mono" id="jam-countdown">46h 18m left</div>
             <div class="jam-sidebar-actions">
               <button type="button" class="bevel-btn" id="browse-jam-btn">Browse Entries</button>
               <button type="button" class="bevel-btn" id="submit-jam-btn">Enter Jam</button>
             </div>
+            <div id="sidebar-jam-admin-slot" style="margin-top:6px;"></div>
           </div>
         </section>
 
@@ -146,6 +148,15 @@
             <button type="button" class="link-btn-light mono" id="clear-table-btn" hidden>[all]</button>
           </div>
           <div class="box-content" id="sidebar-tables"></div>
+        </section>
+
+        <!-- Box 5: Recent Club Activity -->
+        <section class="portal-box">
+          <div class="box-titlebar">
+            <span>Recent Club Moves</span>
+            <span class="mono">[FEED]</span>
+          </div>
+          <div class="box-content" id="sidebar-activity"></div>
         </section>
       </aside>
     </div>

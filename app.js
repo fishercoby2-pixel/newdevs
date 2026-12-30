@@ -35,8 +35,77 @@
     pwaTab: initialPwaTab,
     pwaBuildsFilter: initialBuildsFilter,
     pwaSearchOpen: false,
-    online: navigator.onLine !== false
+    online: navigator.onLine !== false,
+    toolTab: "btn88",
+    unreadShouts: 0
   };
+
+  const CLUB_SETTINGS_KEY = "newdevs_club_settings_v1";
+  const STATUS_MAP_KEY = "newdevs_status_map_v1";
+  const DEFAULT_CLUB_SETTINGS = {
+    bulletin: {
+      title: "CLUB BULLETIN",
+      body: "Welcome to NewDevs! Use the Tools tab to grab an 88×31 button, build prompts, or check contrast. Try /roll, /coin, /jam, or /status in the Shoutbox.",
+      updatedBy: "Coby_Dev",
+      updatedAt: "Pinned"
+    },
+    jam: {
+      number: "14",
+      theme: "Tiny Daily Utilities",
+      desc: "Build a calm, weird, or cozy 1-page utility you would actually leave open in a browser tab. Rough prototypes and remixes are 100% fair game.",
+      endsAt: ""
+    }
+  };
+  const JAM_PROMPTS = [
+    "a tiny Pomodoro timer that draws a growing pixel plant",
+    "a 1-button ambient rain + vinyl crackle mixer",
+    "a nostalgic Windows 98 sticky-note board in one HTML file",
+    "a keyboard-only synth pad with 8 crunchy chiptune voices",
+    "a dice & oracle roller for solo tabletop sessions",
+    "a CSS color palette thief that exports retro CSS variables",
+    "a calm habit tracker shaped like a punched subway ticket",
+    "a pocket 8-bit character portrait generator"
+  ];
+
+  function loadClubSettings() {
+    try {
+      const raw = localStorage.getItem(CLUB_SETTINGS_KEY);
+      if (!raw) return JSON.parse(JSON.stringify(DEFAULT_CLUB_SETTINGS));
+      const parsed = JSON.parse(raw);
+      return {
+        bulletin: Object.assign({}, DEFAULT_CLUB_SETTINGS.bulletin, parsed.bulletin || {}),
+        jam: Object.assign({}, DEFAULT_CLUB_SETTINGS.jam, parsed.jam || {})
+      };
+    } catch (_) {
+      return JSON.parse(JSON.stringify(DEFAULT_CLUB_SETTINGS));
+    }
+  }
+
+  function saveClubSettingsLocal() {
+    try {
+      localStorage.setItem(CLUB_SETTINGS_KEY, JSON.stringify(clubSettings));
+    } catch (_) {}
+  }
+
+  function loadStatusMap() {
+    try {
+      const raw = localStorage.getItem(STATUS_MAP_KEY);
+      return raw ? JSON.parse(raw) || {} : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveStatusLocal(makerId, text) {
+    if (!makerId) return;
+    statusMap[makerId] = String(text || "").slice(0, 120);
+    try {
+      localStorage.setItem(STATUS_MAP_KEY, JSON.stringify(statusMap));
+    } catch (_) {}
+  }
+
+  let clubSettings = loadClubSettings();
+  let statusMap = loadStatusMap();
 
   let deferredInstallPrompt = null;
   let swStatus = "serviceWorker" in navigator ? "Registering..." : "Unavailable";
@@ -325,6 +394,128 @@
     return s.makerId === authUser.id || Boolean(myMaker && myMaker.isAdmin);
   }
 
+  function getMakerStatus(m) {
+    if (!m) return "";
+    if (m.currentStatus && String(m.currentStatus).trim()) return String(m.currentStatus).trim();
+    if (m.id && statusMap[m.id] && String(statusMap[m.id]).trim()) return String(statusMap[m.id]).trim();
+    return "";
+  }
+
+  function getMakerBadges(m) {
+    if (!m) return [];
+    const badges = [];
+    const allC = getAllCreations();
+    const myBuilds = allC.filter((c) => c.makerId === m.id);
+    const liveBuilds = myBuilds.filter((c) => !isGraveyard(c));
+    const buriedBuilds = myBuilds.filter(isGraveyard);
+    const myShouts = getActiveShouts().filter((s) => s.makerId === m.id || s.author === m.handle);
+    const myThreads = getAllThreads().filter((t) => t.makerId === m.id);
+    const gbCount = (m.guestbook || []).length;
+
+    if (liveBuilds.length >= 1) badges.push({ label: "FIRST BUILD", cls: "badge-accent" });
+    if (liveBuilds.length >= 3) badges.push({ label: "PROLIFIC", cls: "badge-gold" });
+    if (buriedBuilds.length >= 1) badges.push({ label: "GRAVEKEEPER", cls: "badge-rip" });
+    if (myBuilds.some((c) => c.jamId === "jam14")) badges.push({ label: "JAM #14", cls: "badge-gold" });
+    if (myThreads.length >= 1) badges.push({ label: "THINK TANK", cls: "badge-accent" });
+    if (myShouts.length >= 5) badges.push({ label: "SHOUT REGULAR", cls: "" });
+    if (gbCount >= 2) badges.push({ label: "WELCOMER", cls: "" });
+    return badges;
+  }
+
+  function renderAutoBadgesHtml(m) {
+    const badges = getMakerBadges(m);
+    if (!badges.length) return "";
+    return `<div class="club-badges-row">${badges
+      .map((b) => `<span class="auto-badge ${b.cls}">[${esc(b.label)}]</span>`)
+      .join("")}</div>`;
+  }
+
+  function formatJamCountdown(endsAtIso) {
+    if (!endsAtIso) return "OPEN NOW";
+    const target = Date.parse(endsAtIso);
+    if (isNaN(target)) return "OPEN NOW";
+    const diff = target - Date.now();
+    if (diff <= 0) return "CLOSED";
+    const hrs = Math.floor(diff / 3600000);
+    const mins = Math.floor((diff % 3600000) / 60000);
+    return `${hrs}H ${String(mins).padStart(2, "0")}M LEFT`;
+  }
+
+  function renderBulletinBox() {
+    const b = clubSettings.bulletin || DEFAULT_CLUB_SETTINGS.bulletin;
+    const editBtn = isAdminUser()
+      ? `<button type="button" class="bevel-btn bevel-btn-sm" data-edit-bulletin="1">Edit Bulletin</button>`
+      : "";
+    return `
+      <section class="bulletin-box">
+        <div class="bulletin-head">
+          <span class="bulletin-title">${esc(b.title || "CLUB BULLETIN")}</span>
+          ${editBtn}
+        </div>
+        <p class="bulletin-body">${esc(b.body || "")}</p>
+        <div class="bulletin-meta">Posted by @${esc(b.updatedBy || "admin")} &middot; ${esc(b.updatedAt || "Pinned")}</div>
+      </section>`;
+  }
+
+  function buildActivityFeed() {
+    const events = [];
+    getAllCreations().slice(0, 6).forEach((c) => {
+      const handle = getMaker(c.makerId).handle;
+      events.push({
+        type: "creation",
+        id: c.id,
+        handle,
+        label: isGraveyard(c) ? `buried "${c.title}"` : `shared "${c.title}"`,
+        time: c.createdAt || "recent"
+      });
+    });
+    getAllThreads().slice(0, 4).forEach((t) => {
+      const handle = getMaker(t.makerId).handle;
+      events.push({
+        type: "thread",
+        id: t.id,
+        handle,
+        label: `started "${t.title}"`,
+        time: t.lastActivity || "recent"
+      });
+    });
+    getActiveShouts().slice(-4).reverse().forEach((s) => {
+      events.push({
+        type: "shout",
+        id: s.makerId || s.author,
+        handle: s.author,
+        label: `shouted: ${String(s.text || "").slice(0, 36)}${String(s.text || "").length > 36 ? "..." : ""}`,
+        time: s.time || ""
+      });
+    });
+    return events.slice(0, 6);
+  }
+
+  function isMentioningMe(text) {
+    const me = String(state.activeHandle || "").trim().toLowerCase();
+    if (!me || me === "guest") return false;
+    const re = new RegExp(`(^|[^a-z0-9_])@${me.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z0-9_])`, "i");
+    return re.test(String(text || ""));
+  }
+
+  function renderShoutBody(text) {
+    const safe = esc(text);
+    return safe.replace(/(^|[\s(])@([a-zA-Z0-9_]{2,24})/g, (match, prefix, handle) => {
+      const m = getAllMakers().find((x) => String(x.handle || "").toLowerCase() === handle.toLowerCase());
+      const target = m ? m.id : handle;
+      return `${prefix}<button type="button" class="mention-chip" data-open-maker="${esc(target)}">@${handle}</button>`;
+    });
+  }
+
+  async function copyToClipboard(str, okMsg) {
+    try {
+      await navigator.clipboard.writeText(str);
+      showToast(okMsg || "Copied!");
+    } catch (_) {
+      showToast("Select & copy the text box manually.");
+    }
+  }
+
   function renderShoutItemsHtml(list) {
     if (!list.length) {
       return `<div class="shout-empty-note">${isLiveBackend ? "Lobby Shoutbox is live — be the first to say hello!" : "No shouts yet."}</div>`;
@@ -332,7 +523,7 @@
     return list
       .map(
         (s) => `
-      <div class="shout-item">
+      <div class="shout-item ${isMentioningMe(s.text) ? "is-mention" : ""}">
         <div class="shout-meta">
           <button type="button" class="shout-author" data-open-maker="${esc(s.makerId || s.author)}">${esc(s.author)}</button>
           <span>
@@ -340,7 +531,7 @@
             ${canDeleteShout(s) ? `<button type="button" class="shout-del-btn" data-delete-shout="${esc(s.id)}" title="Delete shout">[x]</button>` : ""}
           </span>
         </div>
-        <div>${esc(s.text)}</div>
+        <div>${renderShoutBody(s.text)}</div>
       </div>`
       )
       .join("");
@@ -771,7 +962,45 @@
     if (shoutInput) {
       shoutInput.placeholder = isLiveBackend && !authUser
         ? "sign in to shout live..."
-        : "leave a quick note...";
+        : "note or /roll /coin /jam /status...";
+    }
+
+    // Dynamic Weekend Jam sidebar box
+    const jam = clubSettings.jam || DEFAULT_CLUB_SETTINGS.jam;
+    const jamTitleEl = document.getElementById("sidebar-jam-title");
+    const jamThemeEl = document.getElementById("sidebar-jam-theme");
+    const jamDescEl = document.getElementById("sidebar-jam-desc");
+    const jamCountdownEl = document.getElementById("jam-countdown");
+    const jamAdminSlot = document.getElementById("sidebar-jam-admin-slot");
+    if (jamTitleEl) jamTitleEl.textContent = `Weekend Jam #${jam.number || "14"}`;
+    if (jamThemeEl) jamThemeEl.textContent = `\u201C${jam.theme || "Tiny Daily Utilities"}\u201D`;
+    if (jamDescEl) jamDescEl.textContent = jam.desc || "";
+    if (jamCountdownEl) jamCountdownEl.textContent = formatJamCountdown(jam.endsAt);
+    if (jamAdminSlot) {
+      jamAdminSlot.innerHTML = isAdminUser()
+        ? `<button type="button" class="bevel-btn bevel-btn-sm" style="margin-top:6px;width:100%;" data-edit-jam="1">Edit Jam Banner</button>`
+        : "";
+    }
+
+    // Recent Club Moves activity feed
+    const activityEl = document.getElementById("sidebar-activity");
+    if (activityEl) {
+      const feed = buildActivityFeed();
+      activityEl.innerHTML = feed.length
+        ? `<ul class="activity-list">${feed
+            .map((ev) => {
+              const attr = ev.type === "creation"
+                ? `data-open-creation="${esc(ev.id)}"`
+                : ev.type === "thread"
+                ? `data-open-thread="${esc(ev.id)}"`
+                : `data-open-maker="${esc(ev.id)}"`;
+              return `<li class="activity-item">
+                <button type="button" class="maker-inline-btn" ${attr}>@${esc(ev.handle)}</button>
+                ${esc(ev.label)}<span class="activity-time">${esc(ev.time)}</span>
+              </li>`;
+            })
+            .join("")}</ul>`
+        : `<div class="shout-presence-note">No club moves yet.</div>`;
     }
 
     // Think Tank Tables sidebar
@@ -1016,8 +1245,9 @@
       html += `
         <div class="intro-strip">
           <span><strong>Welcome to NewDevs!</strong> A low-ego clubhouse for vibe coders to share builds, swap tricks, and riff together.</span>
-          <span class="mono" style="color:var(--ink-muted);">v0.1 baseline</span>
-        </div>`;
+          <span class="mono" style="color:var(--ink-muted);">v0.2 club</span>
+        </div>
+        ${renderBulletinBox()}`;
 
       if (!ui.tableFilter && !ui.searchQuery.trim()) {
         html += renderSpotlight();
@@ -1101,16 +1331,20 @@
         ${renderThreadsTable(threads)}`;
     } else if (ui.tab === "jams") {
       const entries = getFilteredCreations({ jamId: "jam14" });
+      const jam = clubSettings.jam || DEFAULT_CLUB_SETTINGS.jam;
       html += `
         <section class="jam-banner">
           <div class="jam-banner-top">
             <div>
-              <div class="mono" style="font-size:10px;color:var(--ink-muted);">WEEKEND VIBE JAM #14 &middot; 46H 18M LEFT</div>
-              <h2>&ldquo;Tiny Daily Utilities&rdquo;</h2>
+              <div class="mono" style="font-size:10px;color:var(--ink-muted);">WEEKEND VIBE JAM #${esc(jam.number || "14")} &middot; ${esc(formatJamCountdown(jam.endsAt))}</div>
+              <h2>&ldquo;${esc(jam.theme || "Tiny Daily Utilities")}&rdquo;</h2>
             </div>
-            <button type="button" class="bevel-btn bevel-btn-primary" id="jam-enter-inline">+ Submit Jam Entry</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${isAdminUser() ? `<button type="button" class="bevel-btn" data-edit-jam="1">Edit Jam</button>` : ""}
+              <button type="button" class="bevel-btn bevel-btn-primary" id="jam-enter-inline">+ Submit Jam Entry</button>
+            </div>
           </div>
-          <p style="margin:0;font-size:12px;">Build a calm, weird, or cozy 1-page utility you would actually leave open in a browser tab. Rough prototypes and remixes are 100% fair game.</p>
+          <p style="margin:0;font-size:12px;">${esc(jam.desc || "")}</p>
           <ul class="jam-rules">
             <li>Include a 1-sentence &ldquo;what sparked this&rdquo; note.</li>
             <li>Drop one honest comment on another jam entry.</li>
@@ -1119,12 +1353,14 @@
         </section>
         <div class="section-bar">
           <div>
-            <h2 class="section-title">Jam #14 Entries</h2>
+            <h2 class="section-title">Jam #${esc(jam.number || "14")} Entries</h2>
             <div class="section-sub">${entries.length} builds in the ring so far</div>
           </div>
           ${renderViewToggle()}
         </div>
         ${renderCreationsSection(entries)}`;
+    } else if (ui.tab === "tools") {
+      html += renderToolsView();
     } else if (ui.tab === "members") {
       const intents = ["all", "down to jam", "swapping feedback", "co-building", "just vibing"];
       const filteredMakers = getAllMakers().filter((m) => {
@@ -1167,6 +1403,8 @@
                   <span class="intent-tag">${esc(m.openTo)}</span>
                 </div>
                 <p class="member-card-bio">${esc(m.bio || "NewDevs maker — studio coming soon!")}</p>
+                ${getMakerStatus(m) ? `<div class="maker-status-line">Now building: ${esc(getMakerStatus(m))}</div>` : ""}
+                ${renderAutoBadgesHtml(m)}
                 <div class="member-card-meta">${plural(buildCount, "build", "builds")} &middot; ${plural((m.guestbook || []).length, "guestbook note", "guestbook notes")} &middot; joined ${esc(m.joined)}</div>
               </div>
             </article>`;
@@ -1188,6 +1426,8 @@
 
     const buryBtn = root.querySelector("#view-bury-btn");
     if (buryBtn) buryBtn.addEventListener("click", () => openShareModal({ graveyard: true }));
+
+    if (ui.tab === "tools") mountToolsView(root);
   }
 
   /* ---------- Modal Shell ---------- */
@@ -1525,7 +1765,9 @@
             </div>
           </div>
           <p style="margin:5px 0;font-size:12px;">${esc(m.bio)}</p>
-          <div class="mono" style="font-size:10.5px;color:var(--ink-secondary);">
+          ${getMakerStatus(m) ? `<div class="maker-status-line">Now building: ${esc(getMakerStatus(m))}</div>` : ""}
+          ${renderAutoBadgesHtml(m)}
+          <div class="mono" style="font-size:10.5px;color:var(--ink-secondary);margin-top:4px;">
             Favorite stack: ${esc(m.favoriteStack)} &middot; Joined ${esc(m.joined)}
           </div>
         </div>
@@ -2194,16 +2436,21 @@
         : "";
 
       const graveCount = getAllCreations().filter(isGraveyard).length;
+      const jam = clubSettings.jam || DEFAULT_CLUB_SETTINGS.jam;
       bodyHtml = `
         <div class="pwa-scroll">
           ${offlineBanner}
           ${pills}
+          ${renderBulletinBox()}
           <div class="pwa-jam-strip">
             <div>
-              <div class="pwa-jam-strip-meta">WEEKEND JAM #14 &middot; 46H LEFT</div>
-              <div class="pwa-jam-strip-title">&ldquo;Tiny Daily Utilities&rdquo;</div>
+              <div class="pwa-jam-strip-meta">WEEKEND JAM #${esc(jam.number || "14")} &middot; ${esc(formatJamCountdown(jam.endsAt))}</div>
+              <div class="pwa-jam-strip-title">&ldquo;${esc(jam.theme || "Tiny Daily Utilities")}&rdquo;</div>
             </div>
-            <button type="button" class="bevel-btn bevel-btn-sm" data-pwa-jump-jam="1">Entries</button>
+            <div style="display:flex;gap:4px;">
+              ${isAdminUser() ? `<button type="button" class="bevel-btn bevel-btn-sm" data-edit-jam="1">Edit</button>` : ""}
+              <button type="button" class="bevel-btn bevel-btn-sm" data-pwa-jump-jam="1">Entries</button>
+            </div>
           </div>
           <div class="pwa-jam-strip">
             <div>
@@ -2211,6 +2458,28 @@
               <div class="pwa-jam-strip-title">Stalled builds &amp; wild ideas</div>
             </div>
             <button type="button" class="bevel-btn bevel-btn-sm" data-pwa-jump-graveyard="1">Visit</button>
+          </div>
+          <div class="pwa-sec-head" style="margin-top:4px;">
+            <h3>Maker Toolbox</h3>
+            <span class="mono" style="font-size:9px;color:var(--ink-muted);">OFFLINE READY</span>
+          </div>
+          <div class="pwa-tools-grid">
+            <button type="button" class="pwa-tool-tile" data-open-tool="btn88">
+              <strong>88&times;31 Button</strong>
+              <span>Badge PNG + HTML</span>
+            </button>
+            <button type="button" class="pwa-tool-tile" data-open-tool="prompt">
+              <strong>Prompt Builder</strong>
+              <span>Vibe coding brief</span>
+            </button>
+            <button type="button" class="pwa-tool-tile" data-open-tool="contrast">
+              <strong>Palette &amp; WCAG</strong>
+              <span>Contrast + :root CSS</span>
+            </button>
+            <button type="button" class="pwa-tool-tile" data-open-tool="bevel">
+              <strong>Bevel &amp; Starter</strong>
+              <span>1-file HTML kit</span>
+            </button>
           </div>
           ${spotHtml}
           <div class="pwa-sec-head">
@@ -2299,9 +2568,10 @@
               ${renderShoutItemsHtml(activeShouts)}
             </div>
             <form class="pwa-shout-composer" id="pwa-shout-form">
-              <input type="text" id="pwa-shout-input" class="bevel-input" maxlength="200" placeholder="${isLiveBackend && !authUser ? "sign in to shout live..." : "shout to the lobby..."}" autocomplete="off">
+              <input type="text" id="pwa-shout-input" class="bevel-input" maxlength="200" placeholder="${isLiveBackend && !authUser ? "sign in to shout live..." : "note or /roll /coin /jam /status..."}" autocomplete="off">
               <button type="submit" class="bevel-btn bevel-btn-primary">Post</button>
             </form>
+            <div class="shout-slash-hint" style="padding:0 8px 6px;margin-top:0;">Commands: /roll &middot; /coin &middot; /shrug &middot; /jam &middot; /status &lt;text&gt; &middot; /help</div>
           </div>
         </div>`;
     } else if (ui.pwaTab === "forum") {
@@ -2390,6 +2660,8 @@
                       <span class="intent-tag">${esc(m.openTo)}</span>
                     </div>
                     <p class="member-card-bio">${esc(m.bio || "NewDevs maker — studio coming soon!")}</p>
+                    ${getMakerStatus(m) ? `<div class="maker-status-line">Now building: ${esc(getMakerStatus(m))}</div>` : ""}
+                    ${renderAutoBadgesHtml(m)}
                     <div class="member-card-meta">${plural(buildCount, "build", "builds")} &middot; ${plural((m.guestbook || []).length, "note", "notes")}</div>
                   </div>
                 </article>`;
@@ -2402,7 +2674,7 @@
       <nav class="pwa-tabbar" aria-label="App navigation">
         <button type="button" class="pwa-tab-btn ${ui.pwaTab === "lobby" ? "active" : ""}" data-pwa-tab="lobby">${PWA_ICONS.lobby}<span>Lobby</span></button>
         <button type="button" class="pwa-tab-btn ${ui.pwaTab === "builds" ? "active" : ""}" data-pwa-tab="builds">${PWA_ICONS.builds}<span>Builds</span></button>
-        <button type="button" class="pwa-tab-btn ${ui.pwaTab === "shout" ? "active" : ""}" data-pwa-tab="shout">${PWA_ICONS.shout}<span>Shout</span><span class="pwa-tab-badge">${activeShouts.length}</span></button>
+        <button type="button" class="pwa-tab-btn ${ui.pwaTab === "shout" ? "active" : ""}" data-pwa-tab="shout">${PWA_ICONS.shout}<span>Shout</span><span class="pwa-tab-badge">${activeShouts.length}</span>${ui.unreadShouts > 0 ? `<span class="pwa-tab-dot" aria-label="New shouts"></span>` : ""}</button>
         <button type="button" class="pwa-tab-btn ${ui.pwaTab === "forum" ? "active" : ""}" data-pwa-tab="forum">${PWA_ICONS.forum}<span>Forum</span></button>
         <button type="button" class="pwa-tab-btn ${ui.pwaTab === "makers" ? "active" : ""}" data-pwa-tab="makers">${PWA_ICONS.makers}<span>Makers</span></button>
       </nav>`;
@@ -2648,6 +2920,10 @@
             <label for="pe-stack">Favorite Stack / Tools</label>
             <input type="text" id="pe-stack" class="bevel-input" maxlength="140" value="${esc(myMaker ? myMaker.favoriteStack : "")}" placeholder="e.g. Vanilla JS, Canvas, weird prompts">
           </div>
+          <div class="form-row">
+            <label for="pe-status">Currently Building (1-line status)</label>
+            <input type="text" id="pe-status" class="bevel-input" maxlength="120" value="${esc(myMaker ? getMakerStatus(myMaker) : "")}" placeholder="e.g. refactoring my pixel synth...">
+          </div>
           <div class="modal-actions">
             ${isOnboarding ? "" : `<button type="button" class="bevel-btn" data-close-modal="1">Cancel</button>`}
             <button type="submit" class="bevel-btn bevel-btn-primary">${isOnboarding ? "Save & Enter Clubhouse" : "Save Profile"}</button>
@@ -2748,16 +3024,20 @@
 
         root.querySelector("#profile-editor-form").addEventListener("submit", async (e) => {
           e.preventDefault();
+          const statusVal = (root.querySelector("#pe-status") ? root.querySelector("#pe-status").value.trim() : "");
           const res = await BACKEND.saveMyMaker(authUser.id, {
             handle: root.querySelector("#pe-handle").value.trim(),
             openTo: root.querySelector("#pe-opento").value,
             bio: root.querySelector("#pe-bio").value.trim(),
             favoriteStack: root.querySelector("#pe-stack").value.trim(),
+            currentStatus: statusVal,
             color: draftColor,
             pattern: draftPattern
           });
           if (res.error) return renderEditor(res.error, "error");
           myMaker = res.maker;
+          saveStatusLocal(myMaker.id, statusVal);
+          if (!myMaker.currentStatus) myMaker.currentStatus = statusVal;
           state.activeHandle = res.maker.handle;
           await refreshLiveMakers();
           closeModal();
@@ -2807,12 +3087,56 @@
   }
 
   async function submitShoutMessage(text, inputEl) {
+    let outText = String(text || "").trim();
+    if (!outText) return;
+
+    // Slash commands
+    if (outText.startsWith("/")) {
+      const spaceIdx = outText.indexOf(" ");
+      const cmd = (spaceIdx >= 0 ? outText.slice(0, spaceIdx) : outText).toLowerCase();
+      const arg = spaceIdx >= 0 ? outText.slice(spaceIdx + 1).trim() : "";
+
+      if (cmd === "/help") {
+        if (inputEl) inputEl.value = "";
+        showToast("/roll [N], /coin, /shrug, /jam, /status <text>");
+        return;
+      }
+      if (cmd === "/roll") {
+        const sides = Math.min(Math.max(parseInt(arg, 10) || 6, 2), 1000);
+        const result = Math.floor(Math.random() * sides) + 1;
+        outText = `[rolled d${sides}] -> ${result}`;
+      } else if (cmd === "/coin") {
+        outText = `[coin flip] -> ${Math.random() < 0.5 ? "HEADS" : "TAILS"}`;
+      } else if (cmd === "/shrug") {
+        outText = (arg ? arg + " " : "") + "\u00AF\\_(\u30C4)_/\u00AF";
+      } else if (cmd === "/jam") {
+        const p = JAM_PROMPTS[Math.floor(Math.random() * JAM_PROMPTS.length)];
+        outText = `[jam prompt] Build ${p}!`;
+      } else if (cmd === "/status") {
+        if (!arg) {
+          showToast("Usage: /status building a pixel synth");
+          return;
+        }
+        if (isLiveBackend && authUser && myMaker) {
+          saveStatusLocal(myMaker.id, arg);
+          myMaker.currentStatus = arg;
+          if (BACKEND.updateMakerStatus) {
+            await BACKEND.updateMakerStatus(authUser.id, arg);
+          }
+          await refreshLiveMakers();
+        } else if (myMaker) {
+          saveStatusLocal(myMaker.id, arg);
+        }
+        outText = `[status] Now building: ${arg}`;
+      }
+    }
+
     if (!isLiveBackend) {
       state.shouts.push({
         id: "sh_" + Date.now(),
         author: state.activeHandle,
         time: formatNowHHMM(),
-        text
+        text: outText
       });
       if (state.shouts.length > 40) state.shouts.shift();
       if (inputEl) inputEl.value = "";
@@ -2830,7 +3154,7 @@
       openProfileEditorModal({ onboarding: true });
       return;
     }
-    const res = await BACKEND.postShout(myMaker.id, text);
+    const res = await BACKEND.postShout(myMaker.id, outText);
     if (res.error) {
       showToast(res.error);
       return;
@@ -2951,6 +3275,572 @@
           renderAll();
         });
       }
+    });
+  }
+
+  /* ---------- Admin Bulletin & Jam Modals ---------- */
+
+  function openEditBulletinModal() {
+    if (!isAdminUser()) return showToast("Admin only.");
+    const b = clubSettings.bulletin || DEFAULT_CLUB_SETTINGS.bulletin;
+    const body = `
+      <form id="bulletin-edit-form">
+        <div class="form-row">
+          <label for="bul-title">Bulletin Title</label>
+          <input type="text" id="bul-title" class="bevel-input" maxlength="60" value="${esc(b.title)}" required>
+        </div>
+        <div class="form-row">
+          <label for="bul-body">Message</label>
+          <textarea id="bul-body" class="bevel-textarea" maxlength="400" required>${esc(b.body)}</textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="bevel-btn" data-close-modal="1">Cancel</button>
+          <button type="submit" class="bevel-btn bevel-btn-primary">Save Bulletin</button>
+        </div>
+      </form>`;
+    openModal("Admin :: Edit Club Bulletin", body, (root) => {
+      root.querySelector("#bulletin-edit-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const next = {
+          title: root.querySelector("#bul-title").value.trim() || "CLUB BULLETIN",
+          body: root.querySelector("#bul-body").value.trim(),
+          updatedBy: state.activeHandle,
+          updatedAt: "Just now"
+        };
+        clubSettings.bulletin = next;
+        saveClubSettingsLocal();
+        if (isLiveBackend && authUser && BACKEND.saveClubSetting) {
+          const res = await BACKEND.saveClubSetting("bulletin", next, authUser.id);
+          if (res.error) showToast(res.error);
+          else if (res.missingTable) showToast("Saved locally (run SQL to sync globally).");
+          else showToast("Bulletin updated live!");
+        } else {
+          showToast("Bulletin saved!");
+        }
+        closeModal();
+        renderAll();
+      });
+    });
+  }
+
+  function openEditJamModal() {
+    if (!isAdminUser()) return showToast("Admin only.");
+    const j = clubSettings.jam || DEFAULT_CLUB_SETTINGS.jam;
+    const body = `
+      <form id="jam-edit-form">
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label for="jam-num">Jam Number</label>
+            <input type="text" id="jam-num" class="bevel-input" maxlength="8" value="${esc(j.number)}" required>
+          </div>
+          <div class="form-row">
+            <label for="jam-ends">Ends At (optional ISO date)</label>
+            <input type="text" id="jam-ends" class="bevel-input" maxlength="40" value="${esc(j.endsAt || "")}" placeholder="e.g. 2027-01-03T23:59Z">
+          </div>
+        </div>
+        <div class="form-row">
+          <label for="jam-theme">Jam Theme</label>
+          <input type="text" id="jam-theme" class="bevel-input" maxlength="80" value="${esc(j.theme)}" required>
+        </div>
+        <div class="form-row">
+          <label for="jam-desc">Description</label>
+          <textarea id="jam-desc" class="bevel-textarea" maxlength="320" required>${esc(j.desc)}</textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="bevel-btn" data-close-modal="1">Cancel</button>
+          <button type="submit" class="bevel-btn bevel-btn-primary">Save Jam Banner</button>
+        </div>
+      </form>`;
+    openModal("Admin :: Edit Weekend Jam", body, (root) => {
+      root.querySelector("#jam-edit-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const next = {
+          number: root.querySelector("#jam-num").value.trim() || "14",
+          theme: root.querySelector("#jam-theme").value.trim(),
+          desc: root.querySelector("#jam-desc").value.trim(),
+          endsAt: root.querySelector("#jam-ends").value.trim()
+        };
+        clubSettings.jam = next;
+        saveClubSettingsLocal();
+        if (isLiveBackend && authUser && BACKEND.saveClubSetting) {
+          const res = await BACKEND.saveClubSetting("jam", next, authUser.id);
+          if (res.error) showToast(res.error);
+          else if (res.missingTable) showToast("Saved locally (run SQL to sync globally).");
+          else showToast("Jam banner updated live!");
+        } else {
+          showToast("Jam banner saved!");
+        }
+        closeModal();
+        renderAll();
+      });
+    });
+  }
+
+  /* ---------- Maker Toolbox (4 Real Offline-Ready Tools) ---------- */
+
+  const TOOL_TABS = [
+    { id: "btn88", label: "88\u00D731 Button" },
+    { id: "prompt", label: "Prompt Builder" },
+    { id: "contrast", label: "Palette & WCAG" },
+    { id: "bevel", label: "Bevel & Starter" }
+  ];
+
+  function renderToolsView(activeId) {
+    const tool = activeId || ui.toolTab || "btn88";
+    const tabsHtml = `<div class="tool-tabs">${TOOL_TABS.map(
+      (t) => `<button type="button" class="bevel-btn bevel-btn-sm ${tool === t.id ? "active" : ""}" data-tool-tab="${t.id}">${esc(t.label)}</button>`
+    ).join("")}</div>`;
+
+    let cardHtml = "";
+    if (tool === "btn88") {
+      cardHtml = `
+        <div class="tool-card" data-tool-panel="btn88">
+          <h3>88&times;31 Club Button Generator</h3>
+          <p class="tool-sub">Make a classic web-ring badge for your README, site, or NewDevs profile. Export crisp PNG or copy HTML.</p>
+          <div class="btn88-preview-stage">
+            <canvas id="t-btn88-canvas" class="btn88-canvas" width="88" height="31" style="width:176px;height:62px;"></canvas>
+            <div>
+              <div class="mono" style="font-size:10px;color:var(--ink-secondary);margin-bottom:4px;">Shown at 2&times; (actual 88&times;31px)</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="bevel-btn bevel-btn-primary bevel-btn-sm" id="t-btn88-download">Download PNG</button>
+                <button type="button" class="bevel-btn bevel-btn-sm" id="t-btn88-copy-html">Copy HTML</button>
+              </div>
+            </div>
+          </div>
+          <div class="tool-preset-row">
+            <button type="button" class="bevel-btn bevel-btn-sm" data-btn88-preset="club">Club Blue</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" data-btn88-preset="crt">CRT Amber</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" data-btn88-preset="gb">GameBoy</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" data-btn88-preset="paper">Paper Zine</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" data-btn88-preset="ink">Dark Ink</button>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label for="t-btn88-top">Top Text</label>
+              <input type="text" id="t-btn88-top" class="bevel-input" maxlength="12" value="NEWDEVS">
+            </div>
+            <div class="form-row">
+              <label for="t-btn88-bot">Bottom Text</label>
+              <input type="text" id="t-btn88-bot" class="bevel-input" maxlength="14" value="${esc((state.activeHandle || "MAKER").toUpperCase())}">
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label for="t-btn88-bg">Background Color</label>
+              <div class="tool-inline-color">
+                <input type="color" id="t-btn88-bg" class="tool-color-input" value="#1d4b8f">
+                <span class="mono" style="font-size:10px;" id="t-btn88-bg-hex">#1d4b8f</span>
+              </div>
+            </div>
+            <div class="form-row">
+              <label for="t-btn88-fg">Text Color</label>
+              <div class="tool-inline-color">
+                <input type="color" id="t-btn88-fg" class="tool-color-input" value="#f9f8f4">
+                <span class="mono" style="font-size:10px;" id="t-btn88-fg-hex">#f9f8f4</span>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    } else if (tool === "prompt") {
+      cardHtml = `
+        <div class="tool-card" data-tool-panel="prompt">
+          <h3>Vibe Prompt Builder</h3>
+          <p class="tool-sub">Turn a loose idea into a tight, zero-fluff build brief you can paste straight into your favorite coding AI.</p>
+          <div class="tool-preset-row">
+            <button type="button" class="bevel-btn bevel-btn-sm" data-pr-preset="game">Tiny Game</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" data-pr-preset="util">1-Page Utility</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" data-pr-preset="portal">Retro Portal</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" data-pr-preset="toy">3D Toy</button>
+          </div>
+          <div class="form-row">
+            <label for="t-pr-goal">What are we building?</label>
+            <input type="text" id="t-pr-goal" class="bevel-input" value="A cozy browser-based Pomodoro timer with a growing pixel plant">
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label for="t-pr-era">Aesthetic / Era</label>
+              <input type="text" id="t-pr-era" class="bevel-input" value="Web 2.0 rounded bevels + warm paper palette">
+            </div>
+            <div class="form-row">
+              <label for="t-pr-stack">Stack</label>
+              <input type="text" id="t-pr-stack" class="bevel-input" value="Single HTML file (Vanilla JS + CSS + Canvas)">
+            </div>
+          </div>
+          <div class="form-row">
+            <label for="t-pr-must">Must-Have Features (comma separated)</label>
+            <input type="text" id="t-pr-must" class="bevel-input" value="25/5 timer, sound chime, localStorage streak, mobile-friendly">
+          </div>
+          <div class="form-row">
+            <label for="t-pr-no">Constraints / Avoid</label>
+            <input type="text" id="t-pr-no" class="bevel-input" value="No build step, no external frameworks, no generic neon AI dark mode">
+          </div>
+          <textarea id="t-pr-out" class="code-output" readonly style="min-height:140px;"></textarea>
+          <div style="margin-top:8px;text-align:right;">
+            <button type="button" class="bevel-btn bevel-btn-primary" id="t-pr-copy">Copy Prompt</button>
+          </div>
+        </div>`;
+    } else if (tool === "contrast") {
+      cardHtml = `
+        <div class="tool-card" data-tool-panel="contrast">
+          <h3>Retro Palette &amp; Contrast Checker</h3>
+          <p class="tool-sub">Test foreground, background, and accent colors for real WCAG readability and export CSS <code>:root</code> variables.</p>
+          <div class="tool-preset-row">
+            <button type="button" class="bevel-btn bevel-btn-sm" data-pal-preset="newdevs">NewDevs Paper</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" data-pal-preset="gb">GameBoy</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" data-pal-preset="crt">CRT Amber</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" data-pal-preset="blueprint">Blueprint</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" data-pal-preset="sepia">Sepia Zine</button>
+          </div>
+          <div id="t-pal-preview" class="contrast-preview-box">
+            <div style="font-family:var(--font-web20);font-size:18px;font-weight:600;">Sample Clubhouse Heading</div>
+            <p style="margin:4px 0 8px;font-size:12px;">Readable body copy makes nostalgic web tools feel sharp and effortless to use on phone and desktop.</p>
+            <button type="button" id="t-pal-accent-btn" class="bevel-btn bevel-btn-sm" style="border:1px solid #000;">Accent Action</button>
+            <div class="contrast-badges" id="t-pal-badges"></div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label for="t-pal-bg">Background</label>
+              <div class="tool-inline-color">
+                <input type="color" id="t-pal-bg" class="tool-color-input" value="#f9f8f4">
+                <span class="mono" style="font-size:10px;" id="t-pal-bg-hex">#f9f8f4</span>
+              </div>
+            </div>
+            <div class="form-row">
+              <label for="t-pal-fg">Text (Foreground)</label>
+              <div class="tool-inline-color">
+                <input type="color" id="t-pal-fg" class="tool-color-input" value="#1b1d21">
+                <span class="mono" style="font-size:10px;" id="t-pal-fg-hex">#1b1d21</span>
+              </div>
+            </div>
+          </div>
+          <div class="form-row">
+            <label for="t-pal-acc">Accent Color</label>
+            <div class="tool-inline-color">
+              <input type="color" id="t-pal-acc" class="tool-color-input" value="#1d4b8f">
+              <span class="mono" style="font-size:10px;" id="t-pal-acc-hex">#1d4b8f</span>
+            </div>
+          </div>
+          <textarea id="t-pal-out" class="code-output" readonly></textarea>
+          <div style="margin-top:8px;text-align:right;">
+            <button type="button" class="bevel-btn bevel-btn-primary" id="t-pal-copy">Copy CSS :root</button>
+          </div>
+        </div>`;
+    } else {
+      cardHtml = `
+        <div class="tool-card" data-tool-panel="bevel">
+          <h3>CSS Bevel &amp; Single-File HTML Starter</h3>
+          <p class="tool-sub">Dial in tactile Web 2.0 borders, copy the CSS, or grab a ready-to-edit 1-file HTML template for Jam builds.</p>
+          <div class="bevel-lab-preview">
+            <div id="t-bev-sample" class="bevel-lab-sample">Retro Button</div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label for="t-bev-border">Border Width: <span id="t-bev-border-val">2px</span></label>
+              <input type="range" id="t-bev-border" min="1" max="4" value="2">
+            </div>
+            <div class="form-row">
+              <label for="t-bev-radius">Border Radius: <span id="t-bev-radius-val">6px</span></label>
+              <input type="range" id="t-bev-radius" min="0" max="14" value="6">
+            </div>
+          </div>
+          <div class="form-row" style="display:flex;align-items:center;gap:8px;">
+            <input type="checkbox" id="t-bev-inset" checked>
+            <label for="t-bev-inset" style="margin:0;">Include Web 2.0 inner highlight bevel</label>
+          </div>
+          <textarea id="t-bev-out" class="code-output" readonly></textarea>
+          <div style="margin-top:8px;display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;">
+            <button type="button" class="bevel-btn" id="t-bev-copy-css">Copy CSS</button>
+            <button type="button" class="bevel-btn bevel-btn-primary" id="t-bev-copy-html">Copy 1-File HTML Starter</button>
+          </div>
+        </div>`;
+    }
+
+    return `
+      <div class="section-bar">
+        <div>
+          <h2 class="section-title">Maker Toolbox</h2>
+          <div class="section-sub">4 tiny, zero-dependency utilities built for vibe coders &amp; Jam weekends</div>
+        </div>
+      </div>
+      ${tabsHtml}
+      ${cardHtml}`;
+  }
+
+  function hexToRgb(hex) {
+    const clean = String(hex || "").replace("#", "");
+    const n = parseInt(clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean, 16);
+    if (isNaN(n)) return [0, 0, 0];
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function relativeLum(hex) {
+    const rgb = hexToRgb(hex).map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  }
+
+  function contrastRatio(hexA, hexB) {
+    const l1 = relativeLum(hexA);
+    const l2 = relativeLum(hexB);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+
+  function mountToolsView(container, isModal) {
+    // 88x31 Button Generator
+    const canvas = container.querySelector("#t-btn88-canvas");
+    if (canvas) {
+      const ctx = canvas.getContext("2d");
+      const topEl = container.querySelector("#t-btn88-top");
+      const botEl = container.querySelector("#t-btn88-bot");
+      const bgEl = container.querySelector("#t-btn88-bg");
+      const fgEl = container.querySelector("#t-btn88-fg");
+      const bgHex = container.querySelector("#t-btn88-bg-hex");
+      const fgHex = container.querySelector("#t-btn88-fg-hex");
+      const BTN_PRESETS = {
+        club: ["#1d4b8f", "#f9f8f4"],
+        crt: ["#1b160c", "#f5b041"],
+        gb: ["#0f380f", "#9bbc0f"],
+        paper: ["#f9f8f4", "#1b1d21"],
+        ink: ["#2b2e34", "#e6e4dc"]
+      };
+      function drawBtn88() {
+        const bg = bgEl.value;
+        const fg = fgEl.value;
+        bgHex.textContent = bg;
+        fgHex.textContent = fg;
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 88, 31);
+        // Classic 1px outer bevel
+        ctx.strokeStyle = "#16181c";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(0.5, 0.5, 87, 30);
+        // Top highlight bar
+        ctx.fillStyle = "rgba(255,255,255,0.22)";
+        ctx.fillRect(1, 1, 86, 1);
+        ctx.fillRect(1, 1, 1, 29);
+        // Divider strip
+        ctx.fillStyle = fg;
+        ctx.fillRect(3, 15, 82, 1);
+        // Text
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold 9px monospace";
+        ctx.fillText((topEl.value || "NEWDEVS").toUpperCase(), 44, 8.5);
+        ctx.font = "bold 8px monospace";
+        ctx.fillText((botEl.value || "MAKER").toUpperCase(), 44, 23);
+      }
+      [topEl, botEl, bgEl, fgEl].forEach((el) => el.addEventListener("input", drawBtn88));
+      container.querySelectorAll("[data-btn88-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const p = BTN_PRESETS[btn.getAttribute("data-btn88-preset")];
+          if (p) {
+            bgEl.value = p[0];
+            fgEl.value = p[1];
+            drawBtn88();
+          }
+        });
+      });
+      container.querySelector("#t-btn88-download").addEventListener("click", () => {
+        const a = document.createElement("a");
+        a.download = `newdevs-${(botEl.value || "badge").toLowerCase().replace(/[^a-z0-9_-]/g, "")}.png`;
+        a.href = canvas.toDataURL("image/png");
+        a.click();
+        showToast("88x31 PNG downloaded!");
+      });
+      container.querySelector("#t-btn88-copy-html").addEventListener("click", () => {
+        const url = window.location.origin + window.location.pathname;
+        const snippet = `<a href="${url}" title="NewDevs Maker"><img src="${canvas.toDataURL("image/png")}" width="88" height="31" alt="${topEl.value} - ${botEl.value}" style="image-rendering:pixelated;border:0;"></a>`;
+        copyToClipboard(snippet, "HTML button snippet copied!");
+      });
+      drawBtn88();
+    }
+
+    // Vibe Prompt Builder
+    const prOut = container.querySelector("#t-pr-out");
+    if (prOut) {
+      const gEl = container.querySelector("#t-pr-goal");
+      const eEl = container.querySelector("#t-pr-era");
+      const sEl = container.querySelector("#t-pr-stack");
+      const mEl = container.querySelector("#t-pr-must");
+      const nEl = container.querySelector("#t-pr-no");
+      const PR_PRESETS = {
+        game: [
+          "A crisp one-button arcade endless dodger with crunchy pixel sound effects",
+          "Classic GameBoy / 8-bit pocket handheld",
+          "Single HTML file (HTML5 Canvas + Web Audio API)",
+          "score counter, high score in localStorage, instant restart, touch controls",
+          "No external sprites or libraries, mobile safe without zooming"
+        ],
+        util: [
+          "A calm browser-based Pomodoro timer with a growing pixel plant",
+          "Web 2.0 rounded bevels + warm paper palette",
+          "Single HTML file (Vanilla JS + CSS + Canvas)",
+          "25/5 timer, sound chime, localStorage streak, mobile-friendly",
+          "No build step, no external frameworks, no generic neon AI dark mode"
+        ],
+        portal: [
+          "A personal maker homepage with a project shelf, webring bar, and guestbook notes",
+          "Early-2000s cozy web portal with crisp 1px borders",
+          "HTML + CSS + tiny Vanilla JS (GitHub Pages ready)",
+          "88x31 button section, responsive grid, fast load, accessible contrast",
+          "No corporate hero gradients or bloated JS bundles"
+        ],
+        toy: [
+          "An interactive desktop toy you can click, drag, and remix in 10 seconds",
+          "Playful tactile studio desk with muted ink colors",
+          "Vanilla JS + Canvas (or minimal WebGL)",
+          "live controls, reset button, screenshot export, smooth 60fps loop",
+          "No login walls, no tutorials longer than 1 sentence"
+        ]
+      };
+      function updatePrompt() {
+        prOut.value = [
+          `Build: ${gEl.value.trim()}`,
+          `Visual vibe: ${eEl.value.trim()}`,
+          `Stack: ${sEl.value.trim()}`,
+          `Must include: ${mEl.value.trim()}`,
+          `Constraints: ${nEl.value.trim()}`,
+          ``,
+          `Keep the code clean, readable, and easy to remix in a single pass.`
+        ].join("\n");
+      }
+      [gEl, eEl, sEl, mEl, nEl].forEach((el) => el.addEventListener("input", updatePrompt));
+      container.querySelectorAll("[data-pr-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const p = PR_PRESETS[btn.getAttribute("data-pr-preset")];
+          if (p) {
+            [gEl.value, eEl.value, sEl.value, mEl.value, nEl.value] = p;
+            updatePrompt();
+          }
+        });
+      });
+      container.querySelector("#t-pr-copy").addEventListener("click", () => copyToClipboard(prOut.value, "Prompt copied!"));
+      updatePrompt();
+    }
+
+    // Palette & WCAG Contrast Checker
+    const palOut = container.querySelector("#t-pal-out");
+    if (palOut) {
+      const bgEl = container.querySelector("#t-pal-bg");
+      const fgEl = container.querySelector("#t-pal-fg");
+      const accEl = container.querySelector("#t-pal-acc");
+      const bgHex = container.querySelector("#t-pal-bg-hex");
+      const fgHex = container.querySelector("#t-pal-fg-hex");
+      const accHex = container.querySelector("#t-pal-acc-hex");
+      const preview = container.querySelector("#t-pal-preview");
+      const accBtn = container.querySelector("#t-pal-accent-btn");
+      const badges = container.querySelector("#t-pal-badges");
+      const PAL_PRESETS = {
+        newdevs: ["#f9f8f4", "#1b1d21", "#1d4b8f"],
+        gb: ["#cadc9f", "#0f380f", "#306230"],
+        crt: ["#1b160c", "#f5b041", "#d68910"],
+        blueprint: ["#122e56", "#eef4ff", "#4d8be6"],
+        sepia: ["#f4ecd8", "#3b2f2f", "#8c3b3b"]
+      };
+      function rating(r) {
+        if (r >= 7) return ["AAA", "badge-accent"];
+        if (r >= 4.5) return ["AA", "badge-gold"];
+        return ["FAIL", "badge-rip"];
+      }
+      function updatePal() {
+        const bg = bgEl.value;
+        const fg = fgEl.value;
+        const acc = accEl.value;
+        bgHex.textContent = bg;
+        fgHex.textContent = fg;
+        accHex.textContent = acc;
+        preview.style.background = bg;
+        preview.style.color = fg;
+        accBtn.style.background = acc;
+        accBtn.style.color = contrastRatio(acc, "#ffffff") >= contrastRatio(acc, "#111111") ? "#ffffff" : "#111111";
+        const rText = contrastRatio(bg, fg);
+        const rAcc = contrastRatio(bg, acc);
+        const [tLbl, tCls] = rating(rText);
+        const [aLbl, aCls] = rating(rAcc);
+        badges.innerHTML = `<span class="auto-badge ${tCls}">[TEXT ${rText.toFixed(2)}:1 ${tLbl}]</span><span class="auto-badge ${aCls}">[ACCENT ${rAcc.toFixed(2)}:1 ${aLbl}]</span>`;
+        palOut.value = `:root {\n  --bg: ${bg};\n  --ink: ${fg};\n  --accent: ${acc};\n}`;
+      }
+      [bgEl, fgEl, accEl].forEach((el) => el.addEventListener("input", updatePal));
+      container.querySelectorAll("[data-pal-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const p = PAL_PRESETS[btn.getAttribute("data-pal-preset")];
+          if (p) {
+            [bgEl.value, fgEl.value, accEl.value] = p;
+            updatePal();
+          }
+        });
+      });
+      container.querySelector("#t-pal-copy").addEventListener("click", () => copyToClipboard(palOut.value, "CSS :root copied!"));
+      updatePal();
+    }
+
+    // Bevel Lab & 1-File HTML Starter
+    const bevOut = container.querySelector("#t-bev-out");
+    if (bevOut) {
+      const bEl = container.querySelector("#t-bev-border");
+      const rEl = container.querySelector("#t-bev-radius");
+      const iEl = container.querySelector("#t-bev-inset");
+      const bVal = container.querySelector("#t-bev-border-val");
+      const rVal = container.querySelector("#t-bev-radius-val");
+      const sample = container.querySelector("#t-bev-sample");
+      function updateBev() {
+        const bw = Number(bEl.value);
+        const br = Number(rEl.value);
+        const inset = iEl.checked;
+        bVal.textContent = bw + "px";
+        rVal.textContent = br + "px";
+        sample.style.border = `${bw}px solid #2b2e34`;
+        sample.style.borderRadius = `${br}px`;
+        sample.style.boxShadow = inset ? "inset 1px 1px 0 #ffffff, 2px 2px 0 rgba(27,29,33,0.2)" : "none";
+        bevOut.value = `.retro-btn {\n  background: #ecebe4;\n  color: #1b1d21;\n  border: ${bw}px solid #2b2e34;\n  border-radius: ${br}px;${inset ? "\n  box-shadow: inset 1px 1px 0 #ffffff, 2px 2px 0 rgba(27,29,33,0.2);" : ""}\n  padding: 6px 12px;\n  font-weight: 600;\n}`;
+      }
+      [bEl, rEl, iEl].forEach((el) => el.addEventListener("input", updateBev));
+      container.querySelector("#t-bev-copy-css").addEventListener("click", () => copyToClipboard(bevOut.value, "Bevel CSS copied!"));
+      container.querySelector("#t-bev-copy-html").addEventListener("click", () => {
+        const starter = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My NewDevs Jam Build</title>
+<style>
+  body { margin: 0; font-family: ui-monospace, monospace; background: #d8d6ce; color: #1b1d21; padding: 20px; }
+  .panel { max-width: 640px; margin: 0 auto; background: #f9f8f4; border: 2px solid #2b2e34; border-radius: 8px; padding: 16px; box-shadow: inset 1px 1px 0 #fff, 3px 3px 0 rgba(27,29,33,.2); }
+  button { background: #ecebe4; border: 2px solid #2b2e34; border-radius: 6px; padding: 7px 14px; font-weight: 700; cursor: pointer; }
+</style>
+</head>
+<body>
+  <div class="panel">
+    <h1>Hello NewDevs!</h1>
+    <p>Edit this single HTML file and share it in the clubhouse.</p>
+    <button id="go">Click me: 0</button>
+  </div>
+  <script>
+    let n = 0;
+    document.getElementById("go").onclick = (e) => { e.target.textContent = "Click me: " + (++n); };
+  </script>
+</body>
+</html>`;
+        copyToClipboard(starter, "1-file HTML starter copied!");
+      });
+      updateBev();
+    }
+
+    if (isModal) {
+      container.querySelectorAll("[data-tool-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          openToolModal(btn.getAttribute("data-tool-tab"));
+        });
+      });
+    }
+  }
+
+  function openToolModal(toolId) {
+    ui.toolTab = toolId || "btn88";
+    openModal("NewDevs :: Maker Toolbox", renderToolsView(ui.toolTab), (root) => {
+      mountToolsView(root, true);
     });
   }
 
@@ -3323,7 +4213,31 @@
       const pwaTabBtn = target.closest("[data-pwa-tab]");
       if (pwaTabBtn) {
         ui.pwaTab = pwaTabBtn.getAttribute("data-pwa-tab");
+        if (ui.pwaTab === "shout") ui.unreadShouts = 0;
         renderPwaApp();
+        return;
+      }
+
+      if (target.closest("[data-edit-bulletin]")) {
+        openEditBulletinModal();
+        return;
+      }
+
+      if (target.closest("[data-edit-jam]")) {
+        openEditJamModal();
+        return;
+      }
+
+      const openToolBtn = target.closest("[data-open-tool]");
+      if (openToolBtn) {
+        openToolModal(openToolBtn.getAttribute("data-open-tool"));
+        return;
+      }
+
+      const toolTabBtn = target.closest("[data-tool-tab]");
+      if (toolTabBtn && !target.closest("#modal-root")) {
+        ui.toolTab = toolTabBtn.getAttribute("data-tool-tab");
+        renderMainView();
         return;
       }
 
@@ -3562,12 +4476,24 @@
           refreshLiveShouts(),
           refreshLiveCreations(),
           refreshLiveThreads(),
-          refreshLiveGuestbooks()
+          refreshLiveGuestbooks(),
+          (BACKEND.fetchClubSettings
+            ? BACKEND.fetchClubSettings().then((sRes) => {
+                if (sRes && sRes.settings) {
+                  if (sRes.settings.bulletin) clubSettings.bulletin = Object.assign({}, DEFAULT_CLUB_SETTINGS.bulletin, sRes.settings.bulletin);
+                  if (sRes.settings.jam) clubSettings.jam = Object.assign({}, DEFAULT_CLUB_SETTINGS.jam, sRes.settings.jam);
+                  saveClubSettingsLocal();
+                }
+              })
+            : Promise.resolve())
         ]);
         renderAll();
         BACKEND.subscribeShouts(
           (newShout) => {
             appendLiveShout(newShout);
+            if (ui.pwaMode && ui.pwaTab !== "shout" && (!authUser || newShout.makerId !== authUser.id)) {
+              ui.unreadShouts = (ui.unreadShouts || 0) + 1;
+            }
             renderAll();
           },
           (deletedId) => {
