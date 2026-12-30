@@ -3070,3 +3070,45 @@ body.pwa-mode .forum-post-author {
     font-size: 16px;
   }
 }
+
+/* Safe Game / Heavy WebGL Preview Card (replaces error-prone auto-iframes) */
+.demo-safe-viewport {
+  aspect-ratio: 280 / 132;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 12px;
+  text-align: center;
+  background-color: #23262c;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 16px 16px;
+  color: #f4f2ea;
+}
+
+.demo-safe-badge {
+  font-family: var(--font-8bit);
+  font-size: 8px;
+  color: #f5d08a;
+  letter-spacing: 0.04em;
+}
+
+.demo-safe-title {
+  font-family: var(--font-web20);
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-safe-note {
+  font-family: var(--font-meta);
+  font-size: 9.5px;
+  color: #c2c6ce;
+}

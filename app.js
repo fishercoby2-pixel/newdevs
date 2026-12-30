@@ -280,11 +280,61 @@
     }
   }
 
+  function isDirectMediaUrl(rawUrl) {
+    if (!rawUrl) return false;
+    try {
+      const u = new URL(rawUrl);
+      return /\.(gif|webp|png|jpe?g|apng)$/i.test(u.pathname);
+    } catch (_) {
+      return /\.(gif|webp|png|jpe?g|apng)(\?.*)?$/i.test(String(rawUrl));
+    }
+  }
+
+  function detectHeavyEmbed(c) {
+    const rawUrl = (c && c.demoUrl) ? String(c.demoUrl) : "";
+    const tools = (c && c.howVibed && c.howVibed.tools) ? String(c.howVibed.tools) : "";
+    const title = (c && c.title) ? String(c.title) : "";
+    const hay = (rawUrl + " " + title + " " + tools).toLowerCase();
+
+    if (/play\.unity\.com|unity\.com|unity3d\.com|unityweb/i.test(rawUrl)) {
+      return { isHeavy: true, label: "UNITY WEBGL" };
+    }
+    if (/itch\.io|simmer\.io|newgrounds\.com|gamejolt\.com|crazygames\.com|poki\.com|kongregate\.com|construct\.net/i.test(rawUrl)) {
+      return { isHeavy: true, label: "WEB GAME" };
+    }
+    if (/\b(unity|webgl|godot|unreal|wasm)\b/i.test(hay)) {
+      return { isHeavy: true, label: /unity/i.test(hay) ? "UNITY WEBGL" : /godot/i.test(hay) ? "GODOT WEB" : "WEBGL BUILD" };
+    }
+    return { isHeavy: false, label: "LIVE" };
+  }
+
+  function renderSafeGameCard(c, label) {
+    const host = formatDemoHost(c.demoUrl);
+    return `<div class="demo-thumb-frame demo-safe-card">
+      <div class="demo-thumb-bar">
+        <span class="demo-thumb-host">${esc(host)}</span>
+        <span style="flex-shrink:0;color:#f5d08a;">[${esc(label)}]</span>
+      </div>
+      <div class="demo-safe-viewport">
+        <div class="demo-safe-badge">[${esc(label)}]</div>
+        <div class="demo-safe-title">${esc(c.title)}</div>
+        <div class="demo-safe-note">Click to launch &middot; add a GIF preview via Edit</div>
+      </div>
+    </div>`;
+  }
+
   function renderCreationPreviewMedia(c) {
     if (c && c.imageUrl) {
       return `<img class="creation-preview-img" src="${esc(c.imageUrl)}" alt="${esc(c.title)}" loading="lazy">`;
     }
     if (c && c.demoUrl) {
+      if (isDirectMediaUrl(c.demoUrl)) {
+        return `<img class="creation-preview-img" src="${esc(c.demoUrl)}" alt="${esc(c.title)}" loading="lazy">`;
+      }
+      const heavy = detectHeavyEmbed(c);
+      if (heavy.isHeavy) {
+        return renderSafeGameCard(c, heavy.label);
+      }
       const host = formatDemoHost(c.demoUrl);
       return `<div class="demo-thumb-frame">
         <div class="demo-thumb-bar">
@@ -1492,18 +1542,33 @@
             </div>
           </div>
         </div>`;
-    } else if (c.demoUrl && !c.imageUrl) {
-      previewHtml = `
-        <div class="detail-preview-box" id="modal-demo-box">
-          <iframe class="demo-live-iframe" src="${esc(c.demoUrl)}" title="${esc(c.title)} live demo" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups" allow="camera; microphone; fullscreen" loading="lazy"></iframe>
-          <div class="widget-toolbar">
-            <span class="mono demo-thumb-host">${esc(formatDemoHost(c.demoUrl))}</span>
-            <div class="widget-toolbar-btns">
-              <button type="button" class="bevel-btn bevel-btn-sm" data-reload-demo>Reload</button>
-              <a class="bevel-btn bevel-btn-sm" style="text-decoration:none;white-space:nowrap;" href="${esc(c.demoUrl)}" target="_blank" rel="noopener noreferrer">Full Tab &#8599;</a>
+    } else if (c.demoUrl && !c.imageUrl && !isDirectMediaUrl(c.demoUrl)) {
+      const heavy = detectHeavyEmbed(c);
+      if (heavy.isHeavy) {
+        previewHtml = `
+          <div class="detail-preview-box" id="modal-demo-box">
+            ${renderSafeGameCard(c, heavy.label)}
+            <div class="widget-toolbar">
+              <span class="mono demo-thumb-host">Safe mode (prevents WebGL errors)</span>
+              <div class="widget-toolbar-btns">
+                <button type="button" class="bevel-btn bevel-btn-sm" data-load-heavy-embed="${esc(c.demoUrl)}">Load Embed</button>
+                <a class="bevel-btn bevel-btn-sm bevel-btn-primary" style="text-decoration:none;white-space:nowrap;" href="${esc(c.demoUrl)}" target="_blank" rel="noopener noreferrer">Play &#8599;</a>
+              </div>
             </div>
-          </div>
-        </div>`;
+          </div>`;
+      } else {
+        previewHtml = `
+          <div class="detail-preview-box" id="modal-demo-box">
+            <iframe class="demo-live-iframe" src="${esc(c.demoUrl)}" title="${esc(c.title)} live demo" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups" allow="camera; microphone; fullscreen" loading="lazy"></iframe>
+            <div class="widget-toolbar">
+              <span class="mono demo-thumb-host">${esc(formatDemoHost(c.demoUrl))}</span>
+              <div class="widget-toolbar-btns">
+                <button type="button" class="bevel-btn bevel-btn-sm" data-reload-demo>Reload</button>
+                <a class="bevel-btn bevel-btn-sm" style="text-decoration:none;white-space:nowrap;" href="${esc(c.demoUrl)}" target="_blank" rel="noopener noreferrer">Full Tab &#8599;</a>
+              </div>
+            </div>
+          </div>`;
+      }
     } else {
       previewHtml = `<div class="detail-preview-box">${renderCreationPreviewMedia(c)}</div>`;
     }
@@ -1924,6 +1989,7 @@
                 <div class="form-row">
                   <label for="sc-demo-url">Live Demo / Project Link (optional)</label>
                   <input type="url" id="sc-demo-url" class="bevel-input" value="${esc(defaultDemoUrl)}" placeholder="https://...">
+                  <div id="sc-demo-hint" class="shout-slash-hint" style="margin-top:3px;"></div>
                 </div>
                 <div class="form-row">
                   <label for="sc-image-file">Preview Image / GIF (optional, max 5 MB)</label>
@@ -1995,7 +2061,32 @@
       const previewWrap = root.querySelector("#sc-image-preview");
       const msgEl = root.querySelector("#sc-msg");
       const submitBtn = root.querySelector("#sc-submit-btn");
+      const demoUrlEl = root.querySelector("#sc-demo-url");
+      const demoHintEl = root.querySelector("#sc-demo-hint");
+      const toolsEl = root.querySelector("#sc-tools");
       let previewObjectUrl = null;
+
+      function updateDemoHint() {
+        if (!demoHintEl || !demoUrlEl) return;
+        const val = demoUrlEl.value.trim();
+        if (!val) {
+          demoHintEl.textContent = "";
+          return;
+        }
+        if (isDirectMediaUrl(val)) {
+          demoHintEl.textContent = "Direct image/GIF link detected — will display as preview!";
+          return;
+        }
+        const info = detectHeavyEmbed({ demoUrl: val, howVibed: { tools: toolsEl ? toolsEl.value : "" } });
+        if (info.isHeavy) {
+          demoHintEl.textContent = `${info.label} detected — auto-iframe disabled to prevent errors. Upload a GIF/image on the right!`;
+        } else {
+          demoHintEl.textContent = "Tip: Upload a GIF if this site blocks live previews.";
+        }
+      }
+      if (demoUrlEl) demoUrlEl.addEventListener("input", updateDemoHint);
+      if (toolsEl) toolsEl.addEventListener("input", updateDemoHint);
+      updateDemoHint();
 
       if (fileInput && previewWrap) {
         fileInput.addEventListener("change", () => {
@@ -4231,6 +4322,22 @@
       const openToolBtn = target.closest("[data-open-tool]");
       if (openToolBtn) {
         openToolModal(openToolBtn.getAttribute("data-open-tool"));
+        return;
+      }
+
+      const loadHeavyBtn = target.closest("[data-load-heavy-embed]");
+      if (loadHeavyBtn) {
+        const url = loadHeavyBtn.getAttribute("data-load-heavy-embed");
+        const box = document.getElementById("modal-demo-box");
+        if (box && url) {
+          box.innerHTML = `<iframe class="demo-live-iframe" src="${esc(url)}" title="Live game embed" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups" allow="camera; microphone; fullscreen"></iframe>
+            <div class="widget-toolbar">
+              <span class="mono demo-thumb-host">${esc(formatDemoHost(url))}</span>
+              <div class="widget-toolbar-btns">
+                <a class="bevel-btn bevel-btn-sm bevel-btn-primary" style="text-decoration:none;white-space:nowrap;" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Full Tab &#8599;</a>
+              </div>
+            </div>`;
+        }
         return;
       }
 
