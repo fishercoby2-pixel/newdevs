@@ -408,10 +408,256 @@
     } catch (_) {}
   }
 
+  /* ---------- Piece 4: Real Creations, Image Uploads, Reactions & Replies ---------- */
+
+  const ALLOWED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+  const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+  function formatRelativeTime(iso) {
+    if (!iso) return "just now";
+    const then = new Date(iso).getTime();
+    if (Number.isNaN(then)) return "just now";
+    const diffSec = Math.max(0, Math.floor((Date.now() - then) / 1000));
+    if (diffSec < 60) return "just now";
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+    const diffDay = Math.floor(diffHr / 24);
+    if (diffDay < 14) return `${diffDay}d ago`;
+    return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  }
+
+  function safeHttpUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return null;
+    try {
+      const parsed = new URL(s);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        return parsed.href;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function mapCommentRow(row) {
+    const m = row.makers || null;
+    return {
+      id: row.id,
+      creationId: row.creation_id,
+      makerId: row.maker_id,
+      author: m ? m.handle : "member",
+      time: formatRelativeTime(row.created_at),
+      text: row.body || "",
+      isReal: true
+    };
+  }
+
+  function mapCreationRow(row, reactionsMap, reactedSet, commentsMap) {
+    const r = reactionsMap[row.id] || { sparked: 0, greatFeel: 0, cleverTrick: 0, wouldUse: 0 };
+    return {
+      id: row.id,
+      title: row.title,
+      makerId: row.maker_id,
+      makerHandle: row.makers ? row.makers.handle : "member",
+      stage: row.stage || "wip",
+      demoUrl: safeHttpUrl(row.demo_url),
+      imageUrl: safeHttpUrl(row.image_url),
+      playable: Boolean(row.playable),
+      widgetType: null,
+      remixable: row.remixable !== false,
+      remixedFrom: row.remixed_from || null,
+      table: row.table_slug || "tiny-games",
+      vibeTags: Array.isArray(row.vibe_tags) ? row.vibe_tags : [],
+      jamId: row.jam_id || null,
+      featured: Boolean(row.featured),
+      createdAt: formatRelativeTime(row.created_at),
+      spark: row.spark || "",
+      howVibed: {
+        tools: row.tools || "HTML/CSS/JS",
+        timeSpent: row.time_spent || "—",
+        happyAccident: row.happy_accident || "—",
+        lookingFor: row.looking_for || "Just vibes"
+      },
+      svgPreview: window.NEWDEVS_GENERIC_SVG,
+      reactions: r,
+      comments: commentsMap[row.id] || [],
+      isReal: true
+    };
+  }
+
+  async function fetchCreations(currentUserId) {
+    if (!client) return { creations: [], reactedKeys: {}, error: null };
+    try {
+      const [cRes, rRes, cmRes] = await Promise.all([
+        client
+          .from("creations")
+          .select("id, maker_id, title, stage, demo_url, image_url, playable, remixable, remixed_from, table_slug, vibe_tags, jam_id, featured, spark, tools, time_spent, happy_accident, looking_for, created_at, makers!creations_maker_id_fkey(id, handle, open_to, color, pattern)")
+          .order("created_at", { ascending: false })
+          .limit(60),
+        client
+          .from("creation_reactions")
+          .select("creation_id, maker_id, reaction_key"),
+        client
+          .from("creation_comments")
+          .select("id, creation_id, maker_id, body, created_at, makers(id, handle, open_to, color, pattern)")
+          .order("created_at", { ascending: true })
+      ]);
+
+      if (cRes.error) return { creations: [], reactedKeys: {}, error: friendlyError(cRes.error) };
+
+      const reactionsMap = {};
+      const reactedKeys = {};
+      (rRes.data || []).forEach((row) => {
+        if (!reactionsMap[row.creation_id]) {
+          reactionsMap[row.creation_id] = { sparked: 0, greatFeel: 0, cleverTrick: 0, wouldUse: 0 };
+        }
+        if (row.reaction_key in reactionsMap[row.creation_id]) {
+          reactionsMap[row.creation_id][row.reaction_key] += 1;
+        }
+        if (currentUserId && row.maker_id === currentUserId) {
+          reactedKeys[`${row.creation_id}:${row.reaction_key}`] = true;
+        }
+      });
+
+      const commentsMap = {};
+      (cmRes.data || []).forEach((row) => {
+        if (!commentsMap[row.creation_id]) commentsMap[row.creation_id] = [];
+        commentsMap[row.creation_id].push(mapCommentRow(row));
+      });
+
+      const list = (cRes.data || []).map((row) => mapCreationRow(row, reactionsMap, reactedKeys, commentsMap));
+      return { creations: list, reactedKeys, error: null };
+    } catch (err) {
+      return { creations: [], reactedKeys: {}, error: friendlyError(err) };
+    }
+  }
+
+  async function uploadCreationImage(userId, file) {
+    if (!client || !userId) return { url: null, error: "Please sign in first." };
+    if (!file) return { url: null, error: null };
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      return { url: null, error: "Please choose a PNG, JPG, WebP, or GIF image." };
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      return { url: null, error: "Image must be 5 MB or smaller." };
+    }
+    const safeName = String(file.name || "preview.png").replace(/[^a-zA-Z0-9._-]/g, "_").slice(-48);
+    const path = `${userId}/${Date.now()}_${safeName}`;
+    try {
+      const { error } = await client.storage
+        .from("creation-previews")
+        .upload(path, file, { cacheControl: "3600", upsert: false });
+      if (error) return { url: null, error: friendlyError(error) };
+      const { data } = client.storage.from("creation-previews").getPublicUrl(path);
+      return { url: data ? data.publicUrl : null, error: null };
+    } catch (err) {
+      return { url: null, error: friendlyError(err) };
+    }
+  }
+
+  async function createCreation(makerId, payload) {
+    if (!client || !makerId) return { creation: null, error: "Please sign in first." };
+    const cleanUrl = safeHttpUrl(payload.demoUrl);
+    if (payload.demoUrl && !cleanUrl) {
+      return { creation: null, error: "Demo link must start with https:// or http://" };
+    }
+    const insertRow = {
+      maker_id: makerId,
+      title: String(payload.title || "").trim().slice(0, 80),
+      stage: payload.stage === "shipped" ? "shipped" : "wip",
+      demo_url: cleanUrl,
+      image_url: safeHttpUrl(payload.imageUrl),
+      playable: Boolean(cleanUrl),
+      remixable: Boolean(payload.remixable),
+      remixed_from: payload.remixedFrom || null,
+      table_slug: payload.table || "tiny-games",
+      vibe_tags: Array.isArray(payload.vibeTags) ? payload.vibeTags : [],
+      jam_id: payload.jamId || null,
+      spark: String(payload.spark || "").trim().slice(0, 600),
+      tools: String(payload.tools || "").trim().slice(0, 140),
+      time_spent: String(payload.timeSpent || "").trim().slice(0, 60),
+      happy_accident: String(payload.happyAccident || "").trim().slice(0, 300),
+      looking_for: String(payload.lookingFor || "Just vibes").trim().slice(0, 80)
+    };
+    try {
+      const { data, error } = await client
+        .from("creations")
+        .insert(insertRow)
+        .select("id, maker_id, title, stage, demo_url, image_url, playable, remixable, remixed_from, table_slug, vibe_tags, jam_id, featured, spark, tools, time_spent, happy_accident, looking_for, created_at, makers!creations_maker_id_fkey(id, handle, open_to, color, pattern)")
+        .single();
+      if (error) return { creation: null, error: friendlyError(error) };
+      return { creation: mapCreationRow(data, {}, {}, {}), error: null };
+    } catch (err) {
+      return { creation: null, error: friendlyError(err) };
+    }
+  }
+
+  async function deleteCreation(creationId) {
+    if (!client || !creationId) return { error: "Not connected." };
+    try {
+      const { error } = await client.from("creations").delete().eq("id", creationId);
+      return { error: error ? friendlyError(error) : null };
+    } catch (err) {
+      return { error: friendlyError(err) };
+    }
+  }
+
+  async function toggleReaction(creationId, makerId, reactionKey, currentlyReacted) {
+    if (!client || !makerId) return { error: "Please sign in first." };
+    try {
+      if (currentlyReacted) {
+        const { error } = await client
+          .from("creation_reactions")
+          .delete()
+          .eq("creation_id", creationId)
+          .eq("maker_id", makerId)
+          .eq("reaction_key", reactionKey);
+        return { error: error ? friendlyError(error) : null };
+      }
+      const { error } = await client
+        .from("creation_reactions")
+        .insert({ creation_id: creationId, maker_id: makerId, reaction_key: reactionKey });
+      return { error: error ? friendlyError(error) : null };
+    } catch (err) {
+      return { error: friendlyError(err) };
+    }
+  }
+
+  async function postCreationComment(creationId, makerId, body) {
+    if (!client || !makerId) return { comment: null, error: "Please sign in first." };
+    const clean = String(body || "").trim().slice(0, 1200);
+    if (!clean) return { comment: null, error: "Write a reply first." };
+    try {
+      const { data, error } = await client
+        .from("creation_comments")
+        .insert({ creation_id: creationId, maker_id: makerId, body: clean })
+        .select("id, creation_id, maker_id, body, created_at, makers(id, handle, open_to, color, pattern)")
+        .single();
+      if (error) return { comment: null, error: friendlyError(error) };
+      return { comment: mapCommentRow(data), error: null };
+    } catch (err) {
+      return { comment: null, error: friendlyError(err) };
+    }
+  }
+
+  async function deleteCreationComment(commentId) {
+    if (!client || !commentId) return { error: "Not connected." };
+    try {
+      const { error } = await client.from("creation_comments").delete().eq("id", commentId);
+      return { error: error ? friendlyError(error) : null };
+    } catch (err) {
+      return { error: friendlyError(err) };
+    }
+  }
+
   window.NEWDEVS_BACKEND = {
     isConfigured,
     client,
     mode,
+    safeHttpUrl,
     testConnection,
     getSession,
     onAuthStateChange,
@@ -427,6 +673,13 @@
     deleteShout,
     subscribeShouts,
     startPresence,
-    updatePresence
+    updatePresence,
+    fetchCreations,
+    uploadCreationImage,
+    createCreation,
+    deleteCreation,
+    toggleReaction,
+    postCreationComment,
+    deleteCreationComment
   };
 })();

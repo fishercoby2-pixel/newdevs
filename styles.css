@@ -40,6 +40,12 @@
 html, body {
   margin: 0;
   padding: 0;
+  -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+
+button, a, input, select, textarea {
+  touch-action: manipulation;
 }
 
 body {
@@ -2408,4 +2414,70 @@ body.pwa-mode .forum-post-author {
   font-size: 11px;
   color: var(--ink-secondary);
   padding: 4px 0;
+}
+
+/* ==========================================================================
+   Piece 4: Real Creations, Image Previews, Demo Links & Anti-Zoom Mobile
+   ========================================================================== */
+
+.creation-preview-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 280 / 150;
+  object-fit: cover;
+  border: 1px solid var(--border-mid);
+  border-radius: 3px;
+  background: #1b1d21;
+}
+
+.upload-preview-box {
+  margin-top: 6px;
+  background: #ffffff;
+  border: 1px solid var(--border-mid);
+  border-radius: 4px;
+  padding: 5px;
+  max-width: 240px;
+}
+
+.upload-preview-box img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 280 / 150;
+  object-fit: cover;
+  border-radius: 3px;
+}
+
+.demo-link-btn {
+  text-decoration: none;
+}
+
+.demo-link-btn:visited {
+  color: #ffffff;
+}
+
+.danger-btn {
+  color: #8c1f1f;
+  border-color: #a85454;
+}
+
+.danger-btn:hover {
+  background: #f8ecec;
+  color: #5c1f1f;
+}
+
+.file-input-compact {
+  font-family: var(--font-body);
+  font-size: 11px;
+  width: 100%;
+}
+
+/* Stop iOS Safari focus auto-zoom on mobile / touch inputs (requires >= 16px) */
+@media (max-width: 680px), (pointer: coarse) {
+  .bevel-input,
+  .bevel-select,
+  .bevel-textarea,
+  .pwa-shout-composer .bevel-input,
+  .pwa-search-drawer .bevel-input {
+    font-size: 16px;
+  }
 }

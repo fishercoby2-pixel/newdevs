@@ -49,6 +49,8 @@
   let myMaker = null;
   let liveMakers = [];
   let liveShouts = [];
+  let liveCreations = [];
+  let liveReacted = {};
   let livePresence = { onlineMakerIds: new Set(), guestCount: 0, totalOnline: 0 };
   const presenceTabKey = "tab_" + Math.random().toString(36).slice(2, 10);
   let dbStatus = isLiveBackend ? { ok: null, mode: "live", detail: "Checking..." } : { ok: false, mode: "demo", detail: "Local Demo" };
@@ -118,6 +120,34 @@
 
   function getActiveShouts() {
     return isLiveBackend ? liveShouts : state.shouts;
+  }
+
+  function getAllCreations() {
+    if (!isLiveBackend || !liveCreations.length) return state.creations;
+    return [...liveCreations, ...state.creations];
+  }
+
+  function renderCreationPreviewMedia(c) {
+    if (c && c.imageUrl) {
+      return `<img class="creation-preview-img" src="${esc(c.imageUrl)}" alt="${esc(c.title)}" loading="lazy">`;
+    }
+    return (c && c.svgPreview) || window.NEWDEVS_GENERIC_SVG;
+  }
+
+  function isCreationReacted(c, key) {
+    const rkey = `${c.id}:${key}`;
+    if (c.isReal) return Boolean(liveReacted[rkey]);
+    return Boolean(state.reacted[rkey]);
+  }
+
+  function canDeleteCreation(c) {
+    if (!isLiveBackend || !c || !c.isReal || !authUser) return false;
+    return c.makerId === authUser.id || Boolean(myMaker && myMaker.isAdmin);
+  }
+
+  function canDeleteComment(cm) {
+    if (!isLiveBackend || !cm || !cm.isReal || !authUser) return false;
+    return cm.makerId === authUser.id || Boolean(myMaker && myMaker.isAdmin);
   }
 
   function getOnlineMakers() {
@@ -220,7 +250,7 @@
   }
 
   function getCreation(id) {
-    return state.creations.find((c) => c.id === id) || null;
+    return getAllCreations().find((c) => c.id === id) || null;
   }
 
   function getThread(id) {
@@ -475,7 +505,7 @@
 
   function getFilteredCreations(opts) {
     const o = opts || {};
-    return state.creations.filter((c) => {
+    return getAllCreations().filter((c) => {
       if (o.stage && c.stage !== o.stage) return false;
       if (o.jamId && c.jamId !== o.jamId) return false;
       if (ui.tableFilter && c.table !== ui.tableFilter) return false;
@@ -519,7 +549,7 @@
 
     renderAuthControls();
     document.getElementById("stat-online").textContent = formatOnlineSummary();
-    document.getElementById("stat-creations").textContent = `${state.creations.length} creations`;
+    document.getElementById("stat-creations").textContent = `${getAllCreations().length} creations`;
     document.getElementById("stat-threads").textContent = `${state.threads.length} threads`;
     document.getElementById("sidebar-online-count").textContent = `[${onlineTotal}]`;
 
@@ -622,7 +652,7 @@
             <div class="tag-row">${renderCreationTags(c)}</div>
           </div>
           <button type="button" class="creation-thumb-btn" data-open-creation="${esc(c.id)}" aria-label="Open ${esc(c.title)}">
-            ${c.svgPreview || window.NEWDEVS_GENERIC_SVG}
+            ${renderCreationPreviewMedia(c)}
           </button>
           <div class="creation-card-body">
             <h3 class="creation-card-title">
@@ -903,7 +933,7 @@
         <div class="member-grid">
           ${filteredMakers
             .map((m) => {
-              const buildCount = state.creations.filter((c) => c.makerId === m.id).length;
+              const buildCount = getAllCreations().filter((c) => c.makerId === m.id).length;
               const badge = m.isReal ? ` <span class="member-badge">[MEMBER]</span>` : "";
               return `
             <article class="member-card">
@@ -970,7 +1000,7 @@
     if (!c) return;
     const maker = getMaker(c.makerId);
     const parent = c.remixedFrom ? getCreation(c.remixedFrom) : null;
-    const remixes = state.creations.filter((x) => x.remixedFrom === c.id);
+    const remixes = getAllCreations().filter((x) => x.remixedFrom === c.id);
 
     let previewHtml = "";
     if (c.widgetType === "pixel-rain") {
@@ -1000,7 +1030,7 @@
           </div>
         </div>`;
     } else {
-      previewHtml = `<div class="detail-preview-box">${c.svgPreview || window.NEWDEVS_GENERIC_SVG}</div>`;
+      previewHtml = `<div class="detail-preview-box">${renderCreationPreviewMedia(c)}</div>`;
     }
 
     const lineageHtml =
@@ -1025,8 +1055,10 @@
           </div>
           <p style="margin:0 0 10px;font-size:12px;">${esc(c.spark)}</p>
           <div class="tag-row" style="gap:6px;">
-            <button type="button" class="bevel-btn bevel-btn-primary" data-remix-creation="${esc(c.id)}">Remix This Build</button>
+            ${c.demoUrl ? `<a class="bevel-btn bevel-btn-primary demo-link-btn" href="${esc(c.demoUrl)}" target="_blank" rel="noopener noreferrer">Open Live Demo &#8599;</a>` : ""}
+            <button type="button" class="bevel-btn ${c.demoUrl ? "" : "bevel-btn-primary"}" data-remix-creation="${esc(c.id)}">Remix This Build</button>
             <button type="button" class="bevel-btn" data-open-maker="${esc(maker.id)}">Visit ${esc(maker.handle)}'s Studio</button>
+            ${canDeleteCreation(c) ? `<button type="button" class="bevel-btn danger-btn" data-delete-creation="${esc(c.id)}">Delete Build</button>` : ""}
           </div>
         </div>
       </div>
@@ -1044,8 +1076,7 @@
       <div class="reaction-bar">
         <strong style="font-size:11px;margin-right:4px;">Leave a vibe:</strong>
         ${REACTION_DEFS.map((r) => {
-          const reactedKey = `${c.id}:${r.key}`;
-          const isReacted = Boolean(state.reacted[reactedKey]);
+          const isReacted = isCreationReacted(c, r.key);
           return `<button type="button" class="reaction-btn ${isReacted ? "reacted" : ""}" data-react-creation="${esc(c.id)}" data-react-key="${esc(r.key)}">
             <span>${esc(r.label)}</span>
             <span class="mono">[${c.reactions[r.key] || 0}]</span>
@@ -1058,7 +1089,7 @@
         c.comments.length
           ? c.comments
               .map((cm) => {
-                const cmMaker = getMaker(cm.author);
+                const cmMaker = getMaker(cm.makerId || cm.author);
                 return `
               <div class="forum-post">
                 <div class="forum-post-author">
@@ -1067,7 +1098,10 @@
                   <span class="intent-tag">${esc(cmMaker.openTo)}</span>
                 </div>
                 <div class="forum-post-body">
-                  <div class="forum-post-meta">posted ${esc(cm.time)}</div>
+                  <div class="forum-post-meta" style="display:flex;justify-content:space-between;align-items:center;">
+                    <span>posted ${esc(cm.time)}</span>
+                    ${canDeleteComment(cm) ? `<button type="button" class="shout-del-btn" data-delete-comment="${esc(cm.id)}" data-parent-creation="${esc(c.id)}">[x]</button>` : ""}
+                  </div>
                   <p class="forum-post-text">${esc(cm.text)}</p>
                 </div>
               </div>`;
@@ -1096,10 +1130,29 @@
       }
 
       const replyForm = root.querySelector("#creation-reply-form");
-      replyForm.addEventListener("submit", (e) => {
+      replyForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const text = root.querySelector("#creation-reply-text").value.trim();
         if (!text) return;
+        if (c.isReal) {
+          if (!authUser) {
+            showToast("Sign in to post a reply!");
+            openAuthModal("signin");
+            return;
+          }
+          if (!myMaker) {
+            showToast("Claim your @handle first!");
+            openProfileEditorModal({ onboarding: true });
+            return;
+          }
+          const res = await BACKEND.postCreationComment(c.id, myMaker.id, text);
+          if (res.error) return showToast(res.error);
+          c.comments.push(res.comment);
+          renderAll();
+          openCreationModal(c.id);
+          showToast("Reply posted!");
+          return;
+        }
         c.comments.push({
           id: "cm_" + Date.now(),
           author: state.activeHandle,
@@ -1181,7 +1234,7 @@
     const m = getMaker(makerId);
     const idx = state.makers.findIndex((x) => x.id === m.id);
     if (idx >= 0) ui.webringIndex = idx;
-    const builds = state.creations.filter((c) => c.makerId === m.id);
+    const builds = getAllCreations().filter((c) => c.makerId === m.id);
     const gb = m.guestbook || [];
 
     const body = `
@@ -1271,6 +1324,16 @@
   /* ---------- Share / Remix Creation Modal ---------- */
 
   function openShareModal(opts) {
+    if (isLiveBackend && !authUser) {
+      showToast("Sign in to share a creation!");
+      openAuthModal("signin");
+      return;
+    }
+    if (isLiveBackend && !myMaker) {
+      showToast("Claim your @handle first!");
+      openProfileEditorModal({ onboarding: true });
+      return;
+    }
     const o = opts || {};
     const parent = o.remixOf ? getCreation(o.remixOf) : null;
     const defaultTitle = parent ? `${parent.title} (Remix)` : "";
@@ -1280,14 +1343,15 @@
     const body = `
       ${
         parent
-          ? `<div class="lineage-note">Remixing <strong>${esc(parent.title)}</strong> by ${esc(getMaker(parent.makerId).handle)} — lineage will link automatically!</div>`
+          ? `<div class="lineage-note">Remixing <strong>${esc(parent.title)}</strong> by ${esc(getMaker(parent.makerId).handle)}${parent.isReal ? " — lineage will link automatically!" : ""}</div>`
           : ""
       }
+      <div id="sc-msg"></div>
       <form id="share-creation-form">
         <div class="form-grid-2">
           <div class="form-row">
             <label for="sc-title">Creation Title *</label>
-            <input type="text" id="sc-title" class="bevel-input" value="${esc(defaultTitle)}" placeholder="e.g. Cozy Tab Notepad" required>
+            <input type="text" id="sc-title" class="bevel-input" maxlength="80" value="${esc(defaultTitle)}" placeholder="e.g. Cozy Tab Notepad" required>
           </div>
           <div class="form-row">
             <label for="sc-table">Think Tank Table</label>
@@ -1301,23 +1365,39 @@
 
         <div class="form-row">
           <label for="sc-spark">What sparked this? *</label>
-          <textarea id="sc-spark" class="bevel-textarea" placeholder="1-2 sentences about what it does and why you made it..." required></textarea>
+          <textarea id="sc-spark" class="bevel-textarea" maxlength="600" placeholder="1-2 sentences about what it does and why you made it..." required></textarea>
         </div>
+
+        ${
+          isLiveBackend
+            ? `<div class="form-grid-2">
+                <div class="form-row">
+                  <label for="sc-demo-url">Live Demo / Project Link (optional)</label>
+                  <input type="url" id="sc-demo-url" class="bevel-input" placeholder="https://...">
+                </div>
+                <div class="form-row">
+                  <label for="sc-image-file">Preview Image / GIF (optional, max 5 MB)</label>
+                  <input type="file" id="sc-image-file" class="file-input-compact" accept="image/png,image/jpeg,image/webp,image/gif">
+                  <div id="sc-image-preview"></div>
+                </div>
+              </div>`
+            : ""
+        }
 
         <div class="form-grid-2">
           <div class="form-row">
             <label for="sc-tools">Tools / Stack</label>
-            <input type="text" id="sc-tools" class="bevel-input" placeholder="e.g. Single HTML file + Canvas">
+            <input type="text" id="sc-tools" class="bevel-input" maxlength="140" placeholder="e.g. Single HTML file + Canvas">
           </div>
           <div class="form-row">
             <label for="sc-time">Time Spent</label>
-            <input type="text" id="sc-time" class="bevel-input" placeholder="e.g. 45 mins">
+            <input type="text" id="sc-time" class="bevel-input" maxlength="60" placeholder="e.g. 45 mins">
           </div>
         </div>
 
         <div class="form-row">
           <label for="sc-accident">Happy Accident or Coolest Trick</label>
-          <input type="text" id="sc-accident" class="bevel-input" placeholder="something unexpected that stayed in...">
+          <input type="text" id="sc-accident" class="bevel-input" maxlength="300" placeholder="something unexpected that stayed in...">
         </div>
 
         <div class="form-grid-2">
@@ -1346,16 +1426,93 @@
 
         <div class="modal-actions">
           <button type="button" class="bevel-btn" data-close-modal="1">Cancel</button>
-          <button type="submit" class="bevel-btn bevel-btn-primary">Post Creation</button>
+          <button type="submit" class="bevel-btn bevel-btn-primary" id="sc-submit-btn">Post Creation</button>
         </div>
       </form>`;
 
     openModal(parent ? `Remix Creation :: ${parent.title}` : "Share a Creation", body, (root) => {
-      root.querySelector("#share-creation-form").addEventListener("submit", (e) => {
+      const fileInput = root.querySelector("#sc-image-file");
+      const previewWrap = root.querySelector("#sc-image-preview");
+      const msgEl = root.querySelector("#sc-msg");
+      const submitBtn = root.querySelector("#sc-submit-btn");
+      let previewObjectUrl = null;
+
+      if (fileInput && previewWrap) {
+        fileInput.addEventListener("change", () => {
+          if (previewObjectUrl) {
+            URL.revokeObjectURL(previewObjectUrl);
+            previewObjectUrl = null;
+          }
+          const f = fileInput.files && fileInput.files[0];
+          if (!f) {
+            previewWrap.innerHTML = "";
+            return;
+          }
+          previewObjectUrl = URL.createObjectURL(f);
+          previewWrap.innerHTML = `<div class="upload-preview-box"><img src="${previewObjectUrl}" alt="Selected preview"></div>`;
+        });
+      }
+
+      root.querySelector("#share-creation-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const title = root.querySelector("#sc-title").value.trim();
         const spark = root.querySelector("#sc-spark").value.trim();
         if (!title || !spark) return;
+
+        if (isLiveBackend) {
+          if (msgEl) msgEl.innerHTML = "";
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Posting...";
+          let imageUrl = null;
+          const file = fileInput && fileInput.files && fileInput.files[0];
+          if (file) {
+            submitBtn.textContent = "Uploading image...";
+            const up = await BACKEND.uploadCreationImage(authUser.id, file);
+            if (up.error) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = "Post Creation";
+              if (msgEl) msgEl.innerHTML = `<div class="auth-msg error">${esc(up.error)}</div>`;
+              return;
+            }
+            imageUrl = up.url;
+          }
+
+          const demoInput = root.querySelector("#sc-demo-url");
+          const res = await BACKEND.createCreation(myMaker.id, {
+            title,
+            spark,
+            demoUrl: demoInput ? demoInput.value.trim() : "",
+            imageUrl,
+            stage: root.querySelector("#sc-stage").value,
+            remixable: root.querySelector("#sc-remixable").checked,
+            remixedFrom: parent && parent.isReal ? parent.id : null,
+            table: root.querySelector("#sc-table").value,
+            vibeTags: parent ? ["remix", "fresh"] : ["fresh"],
+            jamId: root.querySelector("#sc-jam").checked ? "jam14" : null,
+            tools: root.querySelector("#sc-tools").value.trim(),
+            timeSpent: root.querySelector("#sc-time").value.trim(),
+            happyAccident: root.querySelector("#sc-accident").value.trim(),
+            lookingFor: root.querySelector("#sc-looking").value
+          });
+          if (res.error) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Post Creation";
+            if (msgEl) msgEl.innerHTML = `<div class="auth-msg error">${esc(res.error)}</div>`;
+            return;
+          }
+          if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+          liveCreations.unshift(res.creation);
+          closeModal();
+          if (ui.pwaMode) {
+            ui.pwaTab = "builds";
+            ui.pwaBuildsFilter = res.creation.jamId ? "jam14" : "all";
+          } else {
+            ui.tab = res.creation.jamId ? "jams" : "creations";
+          }
+          renderAll();
+          showToast(`Posted "${title}" live!`);
+          return;
+        }
 
         const newCreation = {
           id: "c_" + Date.now(),
@@ -1789,7 +1946,7 @@
           </div>
           <div class="pwa-card-stack">
             ${filteredMakers.map((m) => {
-              const buildCount = state.creations.filter((c) => c.makerId === m.id).length;
+              const buildCount = getAllCreations().filter((c) => c.makerId === m.id).length;
               const badge = m.isReal ? ` <span class="member-badge">[MEMBER]</span>` : "";
               return `
                 <article class="member-card">
@@ -2066,6 +2223,15 @@
     if (!res.error) liveMakers = res.makers || [];
   }
 
+  async function refreshLiveCreations() {
+    if (!isLiveBackend) return;
+    const res = await BACKEND.fetchCreations(authUser ? authUser.id : null);
+    if (!res.error) {
+      liveCreations = res.creations || [];
+      liveReacted = res.reactedKeys || {};
+    }
+  }
+
   async function refreshLiveShouts() {
     if (!isLiveBackend) return;
     const res = await BACKEND.fetchShouts(50);
@@ -2118,8 +2284,10 @@
         openProfileEditorModal({ onboarding: true });
       }
       await refreshLiveMakers();
+      await refreshLiveCreations();
     } else {
       myMaker = null;
+      liveReacted = {};
       onboardingPromptShown = false;
     }
     if (isLiveBackend) BACKEND.updatePresence(buildPresencePayload());
@@ -2321,7 +2489,7 @@
     });
     document.getElementById("webring-random").addEventListener("click", () => {
       if (!state.creations.length) return;
-      const pick = state.creations[Math.floor(Math.random() * state.creations.length)];
+      const pick = getAllCreations()[Math.floor(Math.random() * getAllCreations().length)];
       openCreationModal(pick.id);
     });
     document.getElementById("reset-data-btn").addEventListener("click", () => {
@@ -2375,6 +2543,32 @@
         const c = getCreation(cid);
         if (!c) return;
         const rkey = `${cid}:${key}`;
+        if (c.isReal) {
+          if (!authUser) {
+            showToast("Sign in to leave a vibe!");
+            openAuthModal("signin");
+            return;
+          }
+          if (!myMaker) {
+            showToast("Claim your @handle first!");
+            openProfileEditorModal({ onboarding: true });
+            return;
+          }
+          const already = Boolean(liveReacted[rkey]);
+          BACKEND.toggleReaction(cid, myMaker.id, key, already).then((res) => {
+            if (res.error) return showToast(res.error);
+            if (already) {
+              delete liveReacted[rkey];
+              c.reactions[key] = Math.max(0, (c.reactions[key] || 0) - 1);
+            } else {
+              liveReacted[rkey] = true;
+              c.reactions[key] = (c.reactions[key] || 0) + 1;
+            }
+            renderAll();
+            openCreationModal(cid);
+          });
+          return;
+        }
         if (state.reacted[rkey]) {
           delete state.reacted[rkey];
           c.reactions[key] = Math.max(0, (c.reactions[key] || 0) - 1);
@@ -2383,8 +2577,37 @@
           c.reactions[key] = (c.reactions[key] || 0) + 1;
         }
         saveState();
-        renderMainView();
+        renderAll();
         openCreationModal(cid);
+        return;
+      }
+
+      const delCreationBtn = target.closest("[data-delete-creation]");
+      if (delCreationBtn) {
+        const cid = delCreationBtn.getAttribute("data-delete-creation");
+        if (!window.confirm("Delete this creation permanently?")) return;
+        BACKEND.deleteCreation(cid).then((res) => {
+          if (res.error) return showToast(res.error);
+          liveCreations = liveCreations.filter((x) => x.id !== cid);
+          closeModal();
+          renderAll();
+          showToast("Creation deleted.");
+        });
+        return;
+      }
+
+      const delCommentBtn = target.closest("[data-delete-comment]");
+      if (delCommentBtn) {
+        const cmid = delCommentBtn.getAttribute("data-delete-comment");
+        const pid = delCommentBtn.getAttribute("data-parent-creation");
+        BACKEND.deleteCreationComment(cmid).then((res) => {
+          if (res.error) return showToast(res.error);
+          const parentC = getCreation(pid);
+          if (parentC) parentC.comments = parentC.comments.filter((x) => x.id !== cmid);
+          renderAll();
+          openCreationModal(pid);
+          showToast("Reply deleted.");
+        });
         return;
       }
 
@@ -2569,7 +2792,7 @@
     BACKEND.testConnection().then(async (res) => {
       dbStatus = res;
       if (res.ok) {
-        await Promise.all([refreshLiveMakers(), refreshLiveShouts()]);
+        await Promise.all([refreshLiveMakers(), refreshLiveShouts(), refreshLiveCreations()]);
         renderAll();
         BACKEND.subscribeShouts(
           (newShout) => {
