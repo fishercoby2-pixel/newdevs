@@ -2028,23 +2028,34 @@
         ).join("")}
       </div>`;
 
+      const spotMediaHtml = spot && spot.widgetType === "pixel-rain"
+        ? `<div class="spotlight-canvas-wrap">
+            <canvas class="pixel-rain-canvas" width="260" height="140" aria-label="Interactive Pixel Rain Pad canvas"></canvas>
+            <div class="widget-toolbar">
+              <span class="mono">tap/drag rain</span>
+              <div class="widget-toolbar-btns">
+                <button type="button" class="bevel-btn bevel-btn-sm" data-rain-pause>Pause</button>
+                <button type="button" class="bevel-btn bevel-btn-sm" data-rain-clear>Clear</button>
+              </div>
+            </div>
+          </div>`
+        : spot
+        ? `<div class="spotlight-canvas-wrap">${renderCreationPreviewMedia(spot)}</div>`
+        : "";
+      const spotBadge = spot && spot.widgetType === "pixel-rain"
+        ? "[PLAY]"
+        : spot && spot.demoUrl
+        ? "[LIVE]"
+        : "[FEATURED]";
+
       const spotHtml = spot && !ui.tableFilter && !ui.searchQuery.trim()
         ? `<section class="pwa-spotlight" id="pwa-spotlight-widget">
             <div class="pwa-spotlight-bar">
               <span>FEATURED SPOTLIGHT</span>
-              <span class="mono">[PLAY]</span>
+              <span class="mono">${spotBadge}</span>
             </div>
             <div class="pwa-spotlight-inner">
-              <div class="spotlight-canvas-wrap">
-                <canvas class="pixel-rain-canvas" width="260" height="140" aria-label="Interactive Pixel Rain Pad canvas"></canvas>
-                <div class="widget-toolbar">
-                  <span class="mono">tap/drag rain</span>
-                  <div class="widget-toolbar-btns">
-                    <button type="button" class="bevel-btn bevel-btn-sm" data-rain-pause>Pause</button>
-                    <button type="button" class="bevel-btn bevel-btn-sm" data-rain-clear>Clear</button>
-                  </div>
-                </div>
-              </div>
+              ${spotMediaHtml}
               <div style="margin-top:7px;">
                 <button type="button" class="card-title-btn" style="font-size:17px;" data-open-creation="${esc(spot.id)}">${esc(spot.title)}</button>
                 <div class="mono" style="font-size:10px;color:var(--ink-secondary);margin:2px 0 4px;">
