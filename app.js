@@ -45,11 +45,14 @@
   // Live Supabase auth & makers state (Piece 2)
   const BACKEND = window.NEWDEVS_BACKEND || { mode: "demo", testConnection: async () => ({ ok: false, mode: "demo", detail: "Demo" }) };
   const isLiveBackend = BACKEND.mode === "live";
+  const showDemoExamples = !window.NEWDEVS_CONFIG || window.NEWDEVS_CONFIG.showDemoExamples !== false;
   let authUser = null;
   let myMaker = null;
   let liveMakers = [];
   let liveShouts = [];
   let liveCreations = [];
+  let liveThreads = [];
+  let liveGuestbooks = {};
   let liveReacted = {};
   let livePresence = { onlineMakerIds: new Set(), guestCount: 0, totalOnline: 0 };
   const presenceTabKey = "tab_" + Math.random().toString(36).slice(2, 10);
@@ -104,12 +107,18 @@
     return `${n} ${n === 1 ? one : many}`;
   }
 
+  function isAdminUser() {
+    return Boolean(isLiveBackend && myMaker && myMaker.isAdmin);
+  }
+
   function getAllMakers() {
-    if (!isLiveBackend || !liveMakers.length) return state.makers;
+    if (!isLiveBackend) return state.makers;
     const syncedReal = liveMakers.map((m) => ({
       ...m,
-      online: livePresence.onlineMakerIds.has(m.id) || Boolean(authUser && m.id === authUser.id)
+      online: livePresence.onlineMakerIds.has(m.id) || Boolean(authUser && m.id === authUser.id),
+      guestbook: liveGuestbooks[m.id] || []
     }));
+    if (!showDemoExamples) return syncedReal;
     const realIds = new Set(syncedReal.map((m) => m.id));
     const realHandles = new Set(syncedReal.map((m) => String(m.handle).toLowerCase()));
     const demoFallback = state.makers.filter(
@@ -123,8 +132,17 @@
   }
 
   function getAllCreations() {
-    if (!isLiveBackend || !liveCreations.length) return state.creations;
+    if (!isLiveBackend) return state.creations;
+    if (!showDemoExamples) return liveCreations;
+    if (!liveCreations.length) return state.creations;
     return [...liveCreations, ...state.creations];
+  }
+
+  function getAllThreads() {
+    if (!isLiveBackend) return state.threads;
+    if (!showDemoExamples) return liveThreads;
+    if (!liveThreads.length) return state.threads;
+    return [...liveThreads, ...state.threads];
   }
 
   function formatDemoHost(rawUrl) {
@@ -277,7 +295,7 @@
   }
 
   function getThread(id) {
-    return state.threads.find((t) => t.id === id) || null;
+    return getAllThreads().find((t) => t.id === id) || null;
   }
 
   function totalReactions(c) {
@@ -538,7 +556,7 @@
   }
 
   function getFilteredThreads() {
-    return state.threads.filter((t) => {
+    return getAllThreads().filter((t) => {
       if (ui.tableFilter && t.table !== ui.tableFilter) return false;
       const author = getMaker(t.authorId);
       return matchSearch([t.title, t.table, author.handle, t.posts.map((p) => p.text).join(" ")]);
@@ -555,7 +573,8 @@
       return;
     }
     if (authUser && myMaker) {
-      wrap.innerHTML = `<span>Signed in as <strong>@${esc(myMaker.handle)}</strong></span> <button type="button" class="link-btn-light" data-edit-my-profile="1">[Edit Profile]</button> <button type="button" class="link-btn-light" data-sign-out="1">[Sign Out]</button>`;
+      const adminPill = myMaker.isAdmin ? ` <span class="admin-badge">[ADMIN]</span>` : "";
+      wrap.innerHTML = `<span>Signed in as <strong>@${esc(myMaker.handle)}</strong>${adminPill}</span> <button type="button" class="link-btn-light" data-edit-my-profile="1">[Edit Profile]</button> <button type="button" class="link-btn-light" data-sign-out="1">[Sign Out]</button>`;
     } else if (authUser && !myMaker) {
       wrap.innerHTML = `<span>Almost there!</span> <button type="button" class="link-btn-light" data-edit-my-profile="1">[Claim Handle]</button> <button type="button" class="link-btn-light" data-sign-out="1">[Sign Out]</button>`;
     } else {
@@ -573,7 +592,7 @@
     renderAuthControls();
     document.getElementById("stat-online").textContent = formatOnlineSummary();
     document.getElementById("stat-creations").textContent = `${getAllCreations().length} creations`;
-    document.getElementById("stat-threads").textContent = `${state.threads.length} threads`;
+    document.getElementById("stat-threads").textContent = `${getAllThreads().length} threads`;
     document.getElementById("sidebar-online-count").textContent = `[${onlineTotal}]`;
 
     // Active tab highlight
@@ -788,26 +807,35 @@
   /* ---------- Main Tab Views ---------- */
 
   function renderSpotlight() {
-    const spot = state.creations.find((c) => c.featured) || state.creations[0];
+    const allC = getAllCreations();
+    const spot = allC.find((c) => c.isReal && c.featured) || allC.find((c) => c.featured) || allC[0];
     if (!spot) return "";
     const maker = getMaker(spot.makerId);
+    const mediaHtml = spot.widgetType === "pixel-rain"
+      ? `<div class="spotlight-canvas-wrap">
+          <canvas class="pixel-rain-canvas" width="260" height="150" aria-label="Interactive Pixel Rain Pad canvas"></canvas>
+          <div class="widget-toolbar">
+            <span class="mono">drag to seed drops</span>
+            <div class="widget-toolbar-btns">
+              <button type="button" class="bevel-btn bevel-btn-sm" data-rain-pause>Pause</button>
+              <button type="button" class="bevel-btn bevel-btn-sm" data-rain-clear>Clear</button>
+            </div>
+          </div>
+        </div>`
+      : `<div class="spotlight-canvas-wrap">${renderCreationPreviewMedia(spot)}</div>`;
+    const badgeLabel = spot.widgetType === "pixel-rain"
+      ? "[PLAYABLE &middot; CLICK/DRAG TO PAINT RAIN]"
+      : spot.demoUrl
+      ? "[FEATURED &middot; LIVE DEMO]"
+      : "[FEATURED MEMBER BUILD]";
     return `
       <section class="spotlight-box" id="spotlight-widget">
         <div class="spotlight-header">
           <span>FEATURED CREATION SPOTLIGHT</span>
-          <span class="mono">[PLAYABLE &middot; CLICK/DRAG TO PAINT RAIN]</span>
+          <span class="mono">${badgeLabel}</span>
         </div>
         <div class="spotlight-body">
-          <div class="spotlight-canvas-wrap">
-            <canvas class="pixel-rain-canvas" width="260" height="150" aria-label="Interactive Pixel Rain Pad canvas"></canvas>
-            <div class="widget-toolbar">
-              <span class="mono">drag to seed drops</span>
-              <div class="widget-toolbar-btns">
-                <button type="button" class="bevel-btn bevel-btn-sm" data-rain-pause>Pause</button>
-                <button type="button" class="bevel-btn bevel-btn-sm" data-rain-clear>Clear</button>
-              </div>
-            </div>
-          </div>
+          ${mediaHtml}
           <div>
             <h2 class="spotlight-title">
               <button type="button" class="spotlight-title-btn" data-open-creation="${esc(spot.id)}">${esc(spot.title)}</button>
@@ -1093,6 +1121,7 @@
             ${c.demoUrl ? `<a class="bevel-btn bevel-btn-primary demo-link-btn" href="${esc(c.demoUrl)}" target="_blank" rel="noopener noreferrer">Open Live Demo &#8599;</a>` : ""}
             <button type="button" class="bevel-btn ${c.demoUrl ? "" : "bevel-btn-primary"}" data-remix-creation="${esc(c.id)}">Remix This Build</button>
             <button type="button" class="bevel-btn" data-open-maker="${esc(maker.id)}">Visit ${esc(maker.handle)}'s Studio</button>
+            ${c.isReal && isAdminUser() ? `<button type="button" class="bevel-btn" data-toggle-featured="${esc(c.id)}">${c.featured ? "Unfeature" : "Feature in Spotlight"}</button>` : ""}
             ${canDeleteCreation(c) ? `<button type="button" class="bevel-btn danger-btn" data-delete-creation="${esc(c.id)}">Delete Build</button>` : ""}
           </div>
         </div>
@@ -1215,20 +1244,24 @@
     const t = getThread(threadId);
     if (!t) return;
     t.views = (t.views || 0) + 1;
-    saveState();
+    if (!t.isReal) saveState();
+    const canDeleteThread = Boolean(t.isReal && authUser && (t.authorId === authUser.id || isAdminUser()));
 
     const body = `
       <div style="margin-bottom:10px;">
         <div class="tag-row" style="margin-bottom:4px;">
-          ${t.pinned ? `<span class="tag-bracket">[PIN]</span>` : ""}
+          ${t.pinned ? `<span class="tag-bracket pinned-badge">[PIN]</span>` : ""}
           <span class="tag-bracket table">#${esc(t.table)}</span>
-          <span class="mono" style="font-size:10px;color:var(--ink-muted);">${t.posts.length} posts &middot; ${t.views} views</span>
+          <span class="mono" style="font-size:10px;color:var(--ink-muted);">${plural(t.posts.length, "post", "posts")} &middot; ${t.views} views</span>
+          ${t.isReal && isAdminUser() ? `<button type="button" class="bevel-btn bevel-btn-sm" data-toggle-pin="${esc(t.id)}">${t.pinned ? "Unpin" : "Pin Thread"}</button>` : ""}
+          ${canDeleteThread ? `<button type="button" class="bevel-btn bevel-btn-sm danger-btn" data-delete-thread="${esc(t.id)}">Delete Thread</button>` : ""}
         </div>
         <h2 class="detail-title">${esc(t.title)}</h2>
       </div>
       ${t.posts
         .map((p, idx) => {
           const m = getMaker(p.authorId);
+          const canDelPost = Boolean(p.isReal && authUser && (p.authorId === authUser.id || isAdminUser()));
           return `
         <div class="forum-post">
           <div class="forum-post-author">
@@ -1238,7 +1271,10 @@
             <span class="mono" style="font-size:9.5px;color:var(--ink-muted);">joined ${esc(m.joined)}</span>
           </div>
           <div class="forum-post-body">
-            <div class="forum-post-meta">#${idx + 1} &middot; posted ${esc(p.time)}</div>
+            <div class="forum-post-meta" style="display:flex;justify-content:space-between;align-items:center;">
+              <span>#${idx + 1} &middot; posted ${esc(p.time)}</span>
+              ${canDelPost && idx > 0 ? `<button type="button" class="shout-del-btn" data-delete-thread-post="${esc(p.id)}" data-parent-thread="${esc(t.id)}">[x]</button>` : ""}
+            </div>
             <p class="forum-post-text">${esc(p.text)}</p>
           </div>
         </div>`;
@@ -1255,10 +1291,30 @@
       </form>`;
 
     openModal(`Think Tank :: ${t.title}`, body, (root) => {
-      root.querySelector("#thread-reply-form").addEventListener("submit", (e) => {
+      root.querySelector("#thread-reply-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const text = root.querySelector("#thread-reply-text").value.trim();
         if (!text) return;
+        if (t.isReal) {
+          if (!authUser) {
+            showToast("Sign in to reply to this thread!");
+            openAuthModal("signin");
+            return;
+          }
+          if (!myMaker) {
+            showToast("Claim your @handle first!");
+            openProfileEditorModal({ onboarding: true });
+            return;
+          }
+          const res = await BACKEND.postThreadReply(t.id, myMaker.id, text);
+          if (res.error) return showToast(res.error);
+          t.posts.push(res.post);
+          t.lastActive = "just now";
+          renderAll();
+          openThreadModal(t.id);
+          showToast("Posted to thread!");
+          return;
+        }
         t.posts.push({ authorId: state.activeHandle, time: "just now", text });
         t.lastActive = "just now";
         saveState();
@@ -1324,10 +1380,13 @@
             ? gb
                 .map(
                   (g) => `
-              <div class="guestbook-item">
-                <strong>${esc(g.author)}</strong>
-                <span class="mono" style="font-size:10px;color:var(--ink-muted);"> (${esc(g.time)})</span>:
-                ${esc(g.text)}
+              <div class="guestbook-item" style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+                <span>
+                  <strong>${esc(g.author)}</strong>
+                  <span class="mono" style="font-size:10px;color:var(--ink-muted);"> (${esc(g.time)})</span>:
+                  ${esc(g.text)}
+                </span>
+                ${g.isReal && authUser && (g.authorMakerId === authUser.id || m.id === authUser.id || isAdminUser()) ? `<button type="button" class="shout-del-btn" data-delete-guestbook="${esc(g.id)}" data-target-maker="${esc(m.id)}">[x]</button>` : ""}
               </div>`
                 )
                 .join("")
@@ -1346,10 +1405,30 @@
       </form>`;
 
     openModal(`Maker Studio :: ${m.handle}`, body, (root) => {
-      root.querySelector("#guestbook-form").addEventListener("submit", (e) => {
+      root.querySelector("#guestbook-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const text = root.querySelector("#guestbook-text").value.trim();
         if (!text) return;
+        if (m.isReal) {
+          if (!authUser) {
+            showToast("Sign in to sign a guestbook!");
+            openAuthModal("signin");
+            return;
+          }
+          if (!myMaker) {
+            showToast("Claim your @handle first!");
+            openProfileEditorModal({ onboarding: true });
+            return;
+          }
+          const res = await BACKEND.postGuestbookNote(m.id, myMaker.id, text);
+          if (res.error) return showToast(res.error);
+          if (!liveGuestbooks[m.id]) liveGuestbooks[m.id] = [];
+          liveGuestbooks[m.id].unshift(res.note);
+          renderAll();
+          openMakerModal(m.id);
+          showToast("Signed guestbook!");
+          return;
+        }
         const real = state.makers.find((x) => x.id === m.id);
         if (real) {
           if (!real.guestbook) real.guestbook = [];
@@ -1595,12 +1674,22 @@
   /* ---------- Start Thread Modal ---------- */
 
   function openNewThreadModal() {
+    if (isLiveBackend && !authUser) {
+      showToast("Sign in to start a Think Tank thread!");
+      openAuthModal("signin");
+      return;
+    }
+    if (isLiveBackend && !myMaker) {
+      showToast("Claim your @handle first!");
+      openProfileEditorModal({ onboarding: true });
+      return;
+    }
     const body = `
       <form id="new-thread-form">
         <div class="form-grid-2">
           <div class="form-row">
             <label for="nt-title">Thread Title *</label>
-            <input type="text" id="nt-title" class="bevel-input" placeholder="e.g. Favorite tiny CSS tricks?" required>
+            <input type="text" id="nt-title" class="bevel-input" maxlength="120" placeholder="e.g. Favorite tiny CSS tricks?" required>
           </div>
           <div class="form-row">
             <label for="nt-table">Think Tank Table</label>
@@ -1611,7 +1700,7 @@
         </div>
         <div class="form-row">
           <label for="nt-body">Opening Post *</label>
-          <textarea id="nt-body" class="bevel-textarea" style="min-height:96px;" placeholder="kick off the conversation..." required></textarea>
+          <textarea id="nt-body" class="bevel-textarea" style="min-height:96px;" maxlength="4000" placeholder="kick off the conversation..." required></textarea>
         </div>
         <div class="modal-actions">
           <button type="button" class="bevel-btn" data-close-modal="1">Cancel</button>
@@ -1620,16 +1709,28 @@
       </form>`;
 
     openModal("Start a Think Tank Thread", body, (root) => {
-      root.querySelector("#new-thread-form").addEventListener("submit", (e) => {
+      root.querySelector("#new-thread-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const title = root.querySelector("#nt-title").value.trim();
         const text = root.querySelector("#nt-body").value.trim();
+        const tableSlug = root.querySelector("#nt-table").value;
         if (!title || !text) return;
+        if (isLiveBackend) {
+          const res = await BACKEND.createThread(myMaker.id, title, tableSlug, text);
+          if (res.error) return showToast(res.error);
+          liveThreads.unshift(res.thread);
+          if (ui.pwaMode) ui.pwaTab = "forum";
+          else ui.tab = "think-tank";
+          renderAll();
+          openThreadModal(res.thread.id);
+          showToast("Thread posted live!");
+          return;
+        }
         const t = {
           id: "t_" + Date.now(),
           title,
           authorId: state.activeHandle,
-          table: root.querySelector("#nt-table").value,
+          table: tableSlug,
           pinned: false,
           views: 1,
           lastActive: "just now",
@@ -2274,6 +2375,18 @@
     }
   }
 
+  async function refreshLiveThreads() {
+    if (!isLiveBackend) return;
+    const res = await BACKEND.fetchThreads();
+    if (!res.error) liveThreads = res.threads || [];
+  }
+
+  async function refreshLiveGuestbooks() {
+    if (!isLiveBackend) return;
+    const res = await BACKEND.fetchGuestbookNotes();
+    if (!res.error) liveGuestbooks = res.byTarget || {};
+  }
+
   async function refreshLiveShouts() {
     if (!isLiveBackend) return;
     const res = await BACKEND.fetchShouts(50);
@@ -2765,6 +2878,85 @@
         return;
       }
 
+      const toggleFeaturedBtn = target.closest("[data-toggle-featured]");
+      if (toggleFeaturedBtn) {
+        const cid = toggleFeaturedBtn.getAttribute("data-toggle-featured");
+        const c = getCreation(cid);
+        if (!c) return;
+        const nextVal = !c.featured;
+        BACKEND.setCreationFeatured(cid, nextVal).then((res) => {
+          if (res.error) return showToast(res.error);
+          if (nextVal) liveCreations.forEach((x) => { x.featured = x.id === cid; });
+          else c.featured = false;
+          renderAll();
+          openCreationModal(cid);
+          showToast(nextVal ? "Featured in Spotlight!" : "Removed from Spotlight.");
+        });
+        return;
+      }
+
+      const togglePinBtn = target.closest("[data-toggle-pin]");
+      if (togglePinBtn) {
+        const tid = togglePinBtn.getAttribute("data-toggle-pin");
+        const t = getThread(tid);
+        if (!t) return;
+        const nextVal = !t.pinned;
+        BACKEND.setThreadPinned(tid, nextVal).then((res) => {
+          if (res.error) return showToast(res.error);
+          t.pinned = nextVal;
+          liveThreads.sort((a, b) => Number(b.pinned) - Number(a.pinned));
+          renderAll();
+          openThreadModal(tid);
+          showToast(nextVal ? "Thread pinned!" : "Thread unpinned.");
+        });
+        return;
+      }
+
+      const delThreadBtn = target.closest("[data-delete-thread]");
+      if (delThreadBtn) {
+        const tid = delThreadBtn.getAttribute("data-delete-thread");
+        if (!window.confirm("Delete this thread permanently?")) return;
+        BACKEND.deleteThread(tid).then((res) => {
+          if (res.error) return showToast(res.error);
+          liveThreads = liveThreads.filter((x) => x.id !== tid);
+          closeModal();
+          renderAll();
+          showToast("Thread deleted.");
+        });
+        return;
+      }
+
+      const delPostBtn = target.closest("[data-delete-thread-post]");
+      if (delPostBtn) {
+        const pid = delPostBtn.getAttribute("data-delete-thread-post");
+        const tid = delPostBtn.getAttribute("data-parent-thread");
+        BACKEND.deleteThreadPost(pid).then((res) => {
+          if (res.error) return showToast(res.error);
+          const t = getThread(tid);
+          if (t) t.posts = t.posts.filter((x) => x.id !== pid);
+          renderAll();
+          openThreadModal(tid);
+          showToast("Post deleted.");
+        });
+        return;
+      }
+
+      const delGbBtn = target.closest("[data-delete-guestbook]");
+      if (delGbBtn) {
+        const gid = delGbBtn.getAttribute("data-delete-guestbook");
+        const mid = delGbBtn.getAttribute("data-target-maker");
+        BACKEND.deleteGuestbookNote(gid).then((res) => {
+          if (res.error) return showToast(res.error);
+          if (liveGuestbooks[mid]) {
+            liveGuestbooks[mid] = liveGuestbooks[mid].filter((x) => x.id !== gid);
+          }
+          renderAll();
+          openMakerModal(mid);
+          showToast("Guestbook note deleted.");
+        });
+        return;
+      }
+
       if (target.closest("[data-new-thread]")) {
         openNewThreadModal();
       }
@@ -2834,7 +3026,13 @@
     BACKEND.testConnection().then(async (res) => {
       dbStatus = res;
       if (res.ok) {
-        await Promise.all([refreshLiveMakers(), refreshLiveShouts(), refreshLiveCreations()]);
+        await Promise.all([
+          refreshLiveMakers(),
+          refreshLiveShouts(),
+          refreshLiveCreations(),
+          refreshLiveThreads(),
+          refreshLiveGuestbooks()
+        ]);
         renderAll();
         BACKEND.subscribeShouts(
           (newShout) => {

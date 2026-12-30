@@ -653,6 +653,208 @@
     }
   }
 
+  /* ---------- Piece 5: Real Think Tank Threads, Guestbooks & Admin Controls ---------- */
+
+  function mapThreadPostRow(row) {
+    const m = row.makers || null;
+    return {
+      id: row.id,
+      threadId: row.thread_id,
+      authorId: row.maker_id,
+      authorHandle: m ? m.handle : "member",
+      time: formatRelativeTime(row.created_at),
+      text: row.body || "",
+      isReal: true
+    };
+  }
+
+  function mapThreadRow(row, postsMap) {
+    const m = row.makers || null;
+    return {
+      id: row.id,
+      title: row.title,
+      authorId: row.maker_id,
+      authorHandle: m ? m.handle : "member",
+      table: row.table_slug || "prompt-notes",
+      pinned: Boolean(row.pinned),
+      views: Number(row.views || 0),
+      lastActive: formatRelativeTime(row.last_active_at || row.created_at),
+      posts: postsMap[row.id] || [],
+      isReal: true
+    };
+  }
+
+  async function fetchThreads() {
+    if (!client) return { threads: [], error: null };
+    try {
+      const [tRes, pRes] = await Promise.all([
+        client
+          .from("threads")
+          .select("id, maker_id, title, table_slug, pinned, views, last_active_at, created_at, makers!threads_maker_id_fkey(id, handle, open_to, color, pattern)")
+          .order("pinned", { ascending: false })
+          .order("last_active_at", { ascending: false })
+          .limit(60),
+        client
+          .from("thread_posts")
+          .select("id, thread_id, maker_id, body, created_at, makers!thread_posts_maker_id_fkey(id, handle, open_to, color, pattern)")
+          .order("created_at", { ascending: true })
+      ]);
+      if (tRes.error) return { threads: [], error: friendlyError(tRes.error) };
+      const postsMap = {};
+      (pRes.data || []).forEach((row) => {
+        if (!postsMap[row.thread_id]) postsMap[row.thread_id] = [];
+        postsMap[row.thread_id].push(mapThreadPostRow(row));
+      });
+      return { threads: (tRes.data || []).map((row) => mapThreadRow(row, postsMap)), error: null };
+    } catch (err) {
+      return { threads: [], error: friendlyError(err) };
+    }
+  }
+
+  async function createThread(makerId, title, tableSlug, openingBody) {
+    if (!client || !makerId) return { thread: null, error: "Please sign in first." };
+    const cleanTitle = String(title || "").trim().slice(0, 120);
+    const cleanBody = String(openingBody || "").trim().slice(0, 4000);
+    if (!cleanTitle || !cleanBody) return { thread: null, error: "Title and opening post are required." };
+    try {
+      const tRes = await client
+        .from("threads")
+        .insert({ maker_id: makerId, title: cleanTitle, table_slug: tableSlug || "prompt-notes" })
+        .select("id, maker_id, title, table_slug, pinned, views, last_active_at, created_at, makers!threads_maker_id_fkey(id, handle, open_to, color, pattern)")
+        .single();
+      if (tRes.error) return { thread: null, error: friendlyError(tRes.error) };
+      const pRes = await client
+        .from("thread_posts")
+        .insert({ thread_id: tRes.data.id, maker_id: makerId, body: cleanBody })
+        .select("id, thread_id, maker_id, body, created_at, makers!thread_posts_maker_id_fkey(id, handle, open_to, color, pattern)")
+        .single();
+      if (pRes.error) return { thread: null, error: friendlyError(pRes.error) };
+      const postsMap = { [tRes.data.id]: [mapThreadPostRow(pRes.data)] };
+      return { thread: mapThreadRow(tRes.data, postsMap), error: null };
+    } catch (err) {
+      return { thread: null, error: friendlyError(err) };
+    }
+  }
+
+  async function postThreadReply(threadId, makerId, body) {
+    if (!client || !makerId) return { post: null, error: "Please sign in first." };
+    const clean = String(body || "").trim().slice(0, 4000);
+    if (!clean) return { post: null, error: "Write a reply first." };
+    try {
+      const { data, error } = await client
+        .from("thread_posts")
+        .insert({ thread_id: threadId, maker_id: makerId, body: clean })
+        .select("id, thread_id, maker_id, body, created_at, makers!thread_posts_maker_id_fkey(id, handle, open_to, color, pattern)")
+        .single();
+      if (error) return { post: null, error: friendlyError(error) };
+      return { post: mapThreadPostRow(data), error: null };
+    } catch (err) {
+      return { post: null, error: friendlyError(err) };
+    }
+  }
+
+  async function deleteThread(threadId) {
+    if (!client || !threadId) return { error: "Not connected." };
+    try {
+      const { error } = await client.from("threads").delete().eq("id", threadId);
+      return { error: error ? friendlyError(error) : null };
+    } catch (err) {
+      return { error: friendlyError(err) };
+    }
+  }
+
+  async function deleteThreadPost(postId) {
+    if (!client || !postId) return { error: "Not connected." };
+    try {
+      const { error } = await client.from("thread_posts").delete().eq("id", postId);
+      return { error: error ? friendlyError(error) : null };
+    } catch (err) {
+      return { error: friendlyError(err) };
+    }
+  }
+
+  async function setThreadPinned(threadId, pinned) {
+    if (!client || !threadId) return { error: "Not connected." };
+    try {
+      const { error } = await client.from("threads").update({ pinned: Boolean(pinned) }).eq("id", threadId);
+      return { error: error ? friendlyError(error) : null };
+    } catch (err) {
+      return { error: friendlyError(err) };
+    }
+  }
+
+  async function setCreationFeatured(creationId, featured) {
+    if (!client || !creationId) return { error: "Not connected." };
+    try {
+      if (featured) {
+        await client.from("creations").update({ featured: false }).neq("id", creationId).eq("featured", true);
+      }
+      const { error } = await client.from("creations").update({ featured: Boolean(featured) }).eq("id", creationId);
+      return { error: error ? friendlyError(error) : null };
+    } catch (err) {
+      return { error: friendlyError(err) };
+    }
+  }
+
+  function mapGuestbookRow(row) {
+    const a = row.author || null;
+    return {
+      id: row.id,
+      targetMakerId: row.target_maker_id,
+      authorMakerId: row.author_maker_id,
+      author: a ? a.handle : "member",
+      time: formatRelativeTime(row.created_at),
+      text: row.body || "",
+      isReal: true
+    };
+  }
+
+  async function fetchGuestbookNotes() {
+    if (!client) return { byTarget: {}, error: null };
+    try {
+      const { data, error } = await client
+        .from("guestbook_notes")
+        .select("id, target_maker_id, author_maker_id, body, created_at, author:makers!guestbook_notes_author_maker_id_fkey(id, handle, open_to, color, pattern)")
+        .order("created_at", { ascending: false });
+      if (error) return { byTarget: {}, error: friendlyError(error) };
+      const byTarget = {};
+      (data || []).forEach((row) => {
+        if (!byTarget[row.target_maker_id]) byTarget[row.target_maker_id] = [];
+        byTarget[row.target_maker_id].push(mapGuestbookRow(row));
+      });
+      return { byTarget, error: null };
+    } catch (err) {
+      return { byTarget: {}, error: friendlyError(err) };
+    }
+  }
+
+  async function postGuestbookNote(targetMakerId, authorMakerId, body) {
+    if (!client || !authorMakerId) return { note: null, error: "Please sign in first." };
+    const clean = String(body || "").trim().slice(0, 300);
+    if (!clean) return { note: null, error: "Write a short note first." };
+    try {
+      const { data, error } = await client
+        .from("guestbook_notes")
+        .insert({ target_maker_id: targetMakerId, author_maker_id: authorMakerId, body: clean })
+        .select("id, target_maker_id, author_maker_id, body, created_at, author:makers!guestbook_notes_author_maker_id_fkey(id, handle, open_to, color, pattern)")
+        .single();
+      if (error) return { note: null, error: friendlyError(error) };
+      return { note: mapGuestbookRow(data), error: null };
+    } catch (err) {
+      return { note: null, error: friendlyError(err) };
+    }
+  }
+
+  async function deleteGuestbookNote(noteId) {
+    if (!client || !noteId) return { error: "Not connected." };
+    try {
+      const { error } = await client.from("guestbook_notes").delete().eq("id", noteId);
+      return { error: error ? friendlyError(error) : null };
+    } catch (err) {
+      return { error: friendlyError(err) };
+    }
+  }
+
   window.NEWDEVS_BACKEND = {
     isConfigured,
     client,
@@ -680,6 +882,16 @@
     deleteCreation,
     toggleReaction,
     postCreationComment,
-    deleteCreationComment
+    deleteCreationComment,
+    fetchThreads,
+    createThread,
+    postThreadReply,
+    deleteThread,
+    deleteThreadPost,
+    setThreadPinned,
+    setCreationFeatured,
+    fetchGuestbookNotes,
+    postGuestbookNote,
+    deleteGuestbookNote
   };
 })();

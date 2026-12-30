@@ -2515,6 +2515,25 @@ body.pwa-mode .forum-post-author {
   background: #1b1d21;
 }
 
+/* Piece 5: Admin & Pinned Badges */
+.admin-badge {
+  font-family: var(--font-meta);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--chrome-dark);
+  color: #b9dfb9;
+  border: 1px solid #52555d;
+  white-space: nowrap;
+}
+
+.pinned-badge {
+  background: var(--accent-tint);
+  border-color: #88a4cc;
+  color: var(--accent-hover);
+}
+
 .danger-btn {
   color: #8c1f1f;
   border-color: #a85454;
