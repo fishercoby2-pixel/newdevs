@@ -42,6 +42,17 @@
   let swStatus = "serviceWorker" in navigator ? "Registering..." : "Unavailable";
   let isInstalled = isStandalone;
 
+  // Live Supabase auth & makers state (Piece 2)
+  const BACKEND = window.NEWDEVS_BACKEND || { mode: "demo", testConnection: async () => ({ ok: false, mode: "demo", detail: "Demo" }) };
+  const isLiveBackend = BACKEND.mode === "live";
+  let authUser = null;
+  let myMaker = null;
+  let liveMakers = [];
+  let dbStatus = isLiveBackend ? { ok: null, mode: "live", detail: "Checking..." } : { ok: false, mode: "demo", detail: "Local Demo" };
+  let onboardingPromptShown = false;
+
+  const AVATAR_COLORS = ["#1d4b8f", "#2b2e34", "#3b5e43", "#4c3a75", "#5c4a38", "#3f4f63"];
+
   let activeRainLoops = [];
   let activeTimerInterval = null;
   let toastTimeout = null;
@@ -88,8 +99,23 @@
     return `${n} ${n === 1 ? one : many}`;
   }
 
+  function getAllMakers() {
+    if (!isLiveBackend || !liveMakers.length) return state.makers;
+    const realIds = new Set(liveMakers.map((m) => m.id));
+    const realHandles = new Set(liveMakers.map((m) => String(m.handle).toLowerCase()));
+    const demoFallback = state.makers.filter(
+      (m) => !realIds.has(m.id) && !realHandles.has(String(m.handle).toLowerCase())
+    );
+    return [...liveMakers, ...demoFallback];
+  }
+
+  function randomAvatarPattern() {
+    return Array.from({ length: 15 }, () => (Math.random() > 0.45 ? 1 : 0));
+  }
+
   function getMaker(id) {
-    return state.makers.find((m) => m.id === id) || state.makers.find((m) => m.handle === id) || {
+    const all = getAllMakers();
+    return all.find((m) => m.id === id) || all.find((m) => m.handle === id) || {
       id: "guest",
       handle: id || "Guest",
       online: true,
@@ -378,9 +404,26 @@
 
   /* ---------- Top Utility & Sidebar Rendering ---------- */
 
+  function renderAuthControls() {
+    const wrap = document.getElementById("auth-controls");
+    if (!wrap) return;
+    if (!isLiveBackend) {
+      wrap.innerHTML = `<span>Welcome, <strong id="active-user-label">${esc(state.activeHandle)}</strong>!</span> <button type="button" class="link-btn-light" id="change-handle-btn">[change handle]</button>`;
+      return;
+    }
+    if (authUser && myMaker) {
+      wrap.innerHTML = `<span>Signed in as <strong>@${esc(myMaker.handle)}</strong></span> <button type="button" class="link-btn-light" data-edit-my-profile="1">[Edit Profile]</button> <button type="button" class="link-btn-light" data-sign-out="1">[Sign Out]</button>`;
+    } else if (authUser && !myMaker) {
+      wrap.innerHTML = `<span>Almost there!</span> <button type="button" class="link-btn-light" data-edit-my-profile="1">[Claim Handle]</button> <button type="button" class="link-btn-light" data-sign-out="1">[Sign Out]</button>`;
+    } else {
+      wrap.innerHTML = `<span>Welcome, <strong>Guest</strong>!</span> <button type="button" class="link-btn-light" data-open-auth="signin">[Sign In / Join]</button>`;
+    }
+  }
+
   function renderChrome() {
-    const onlineCount = state.makers.filter((m) => m.online).length;
-    document.getElementById("active-user-label").textContent = state.activeHandle;
+    const allMakers = getAllMakers();
+    const onlineCount = allMakers.filter((m) => m.online).length;
+    renderAuthControls();
     document.getElementById("stat-online").textContent = `${onlineCount} makers online`;
     document.getElementById("stat-creations").textContent = `${state.creations.length} creations`;
     document.getElementById("stat-threads").textContent = `${state.threads.length} threads`;
@@ -393,7 +436,7 @@
 
     // Online makers sidebar
     const onlineEl = document.getElementById("sidebar-online");
-    const onlineMakers = state.makers.filter((m) => m.online);
+    const onlineMakers = allMakers.filter((m) => m.online);
     onlineEl.innerHTML = `<ul class="online-list">${onlineMakers
       .map(
         (m) => `
@@ -740,7 +783,7 @@
         ${renderCreationsSection(entries)}`;
     } else if (ui.tab === "members") {
       const intents = ["all", "down to jam", "swapping feedback", "co-building", "just vibing"];
-      const filteredMakers = state.makers.filter((m) => {
+      const filteredMakers = getAllMakers().filter((m) => {
         if (ui.openToFilter !== "all" && m.openTo !== ui.openToFilter) return false;
         return matchSearch([m.handle, m.bio, m.openTo, m.favoriteStack]);
       });
@@ -763,6 +806,7 @@
           ${filteredMakers
             .map((m) => {
               const buildCount = state.creations.filter((c) => c.makerId === m.id).length;
+              const badge = m.isReal ? ` <span class="member-badge">[MEMBER]</span>` : "";
               return `
             <article class="member-card">
               ${renderIdenticon(m, 44)}
@@ -770,11 +814,11 @@
                 <div class="member-card-head">
                   <span>
                     <span class="status-dot ${m.online ? "" : "offline"}" aria-hidden="true"></span>
-                    <button type="button" class="thread-title-btn" data-open-maker="${esc(m.id)}">${esc(m.handle)}</button>
+                    <button type="button" class="thread-title-btn" data-open-maker="${esc(m.id)}">${esc(m.handle)}</button>${badge}
                   </span>
                   <span class="intent-tag">${esc(m.openTo)}</span>
                 </div>
-                <p class="member-card-bio">${esc(m.bio)}</p>
+                <p class="member-card-bio">${esc(m.bio || "NewDevs maker — studio coming soon!")}</p>
                 <div class="member-card-meta">${plural(buildCount, "build", "builds")} &middot; ${plural((m.guestbook || []).length, "guestbook note", "guestbook notes")} &middot; joined ${esc(m.joined)}</div>
               </div>
             </article>`;
@@ -1048,9 +1092,12 @@
         <div style="flex:1;min-width:0;">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
             <h2 class="detail-title" style="margin:0;">
-              <span class="status-dot ${m.online ? "" : "offline"}" aria-hidden="true"></span>${esc(m.handle)}'s Studio
+              <span class="status-dot ${m.online ? "" : "offline"}" aria-hidden="true"></span>${esc(m.handle)}'s Studio${m.isReal ? ` <span class="member-badge">[MEMBER]</span>` : ""}
             </h2>
-            <span class="intent-tag">${esc(m.openTo)}</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="intent-tag">${esc(m.openTo)}</span>
+              ${authUser && m.id === authUser.id ? `<button type="button" class="bevel-btn bevel-btn-sm" data-edit-my-profile="1">Edit My Studio</button>` : ""}
+            </div>
           </div>
           <p style="margin:5px 0;font-size:12px;">${esc(m.bio)}</p>
           <div class="mono" style="font-size:10.5px;color:var(--ink-secondary);">
@@ -1606,14 +1653,33 @@
         </div>`;
     } else if (ui.pwaTab === "makers") {
       const intents = ["all", "down to jam", "swapping feedback", "co-building", "just vibing"];
-      const filteredMakers = state.makers.filter((m) => {
+      const filteredMakers = getAllMakers().filter((m) => {
         if (ui.openToFilter !== "all" && m.openTo !== ui.openToFilter) return false;
         return matchSearch([m.handle, m.bio, m.openTo, m.favoriteStack]);
       });
-      bodyHtml = `
-        <div class="pwa-scroll">
-          ${offlineBanner}
-          <div class="pwa-jam-strip">
+      const accountCard = isLiveBackend
+        ? authUser && myMaker
+          ? `<div class="pwa-jam-strip">
+              <div>
+                <div class="pwa-jam-strip-meta">SIGNED IN</div>
+                <div class="pwa-jam-strip-title">@${esc(myMaker.handle)}</div>
+              </div>
+              <div style="display:flex;gap:5px;">
+                <button type="button" class="bevel-btn bevel-btn-sm" data-edit-my-profile="1">Edit</button>
+                <button type="button" class="bevel-btn bevel-btn-sm" data-sign-out="1">Out</button>
+              </div>
+            </div>`
+          : `<div class="pwa-jam-strip">
+              <div>
+                <div class="pwa-jam-strip-meta">YOUR ACCOUNT</div>
+                <div class="pwa-jam-strip-title">${authUser ? "Claim your handle" : "Guest mode"}</div>
+              </div>
+              <div style="display:flex;gap:5px;">
+                <button type="button" class="bevel-btn bevel-btn-sm bevel-btn-primary" ${authUser ? 'data-edit-my-profile="1"' : 'data-open-auth="signin"'}>${authUser ? "Claim Handle" : "Sign In / Join"}</button>
+                <button type="button" class="bevel-btn bevel-btn-sm" id="pwa-makers-install-btn">Install</button>
+              </div>
+            </div>`
+        : `<div class="pwa-jam-strip">
             <div>
               <div class="pwa-jam-strip-meta">YOUR HANDLE</div>
               <div class="pwa-jam-strip-title">@${esc(state.activeHandle)}</div>
@@ -1622,7 +1688,11 @@
               <button type="button" class="bevel-btn bevel-btn-sm" id="pwa-change-handle-btn">Handle</button>
               <button type="button" class="bevel-btn bevel-btn-sm bevel-btn-primary" id="pwa-makers-install-btn">Install</button>
             </div>
-          </div>
+          </div>`;
+      bodyHtml = `
+        <div class="pwa-scroll">
+          ${offlineBanner}
+          ${accountCard}
           <div class="pwa-pill-row">
             ${intents.map(
               (i) => `<button type="button" class="pwa-pill ${ui.openToFilter === i ? "active" : ""}" data-intent-filter="${esc(i)}">${i === "all" ? "All Makers" : esc(i)}</button>`
@@ -1631,6 +1701,7 @@
           <div class="pwa-card-stack">
             ${filteredMakers.map((m) => {
               const buildCount = state.creations.filter((c) => c.makerId === m.id).length;
+              const badge = m.isReal ? ` <span class="member-badge">[MEMBER]</span>` : "";
               return `
                 <article class="member-card">
                   ${renderIdenticon(m, 40)}
@@ -1638,11 +1709,11 @@
                     <div class="member-card-head">
                       <span>
                         <span class="status-dot ${m.online ? "" : "offline"}" aria-hidden="true"></span>
-                        <button type="button" class="thread-title-btn" data-open-maker="${esc(m.id)}">${esc(m.handle)}</button>
+                        <button type="button" class="thread-title-btn" data-open-maker="${esc(m.id)}">${esc(m.handle)}</button>${badge}
                       </span>
                       <span class="intent-tag">${esc(m.openTo)}</span>
                     </div>
-                    <p class="member-card-bio">${esc(m.bio)}</p>
+                    <p class="member-card-bio">${esc(m.bio || "NewDevs maker — studio coming soon!")}</p>
                     <div class="member-card-meta">${plural(buildCount, "build", "builds")} &middot; ${plural((m.guestbook || []).length, "note", "notes")}</div>
                   </div>
                 </article>`;
@@ -1705,10 +1776,254 @@
     if (insBtn) insBtn.addEventListener("click", () => openInstallModal());
   }
 
+  /* ---------- Piece 2: Real Auth & Maker Studio Editor Modals ---------- */
+
+  function openAuthModal(initialTab) {
+    let tab = ["signin", "signup", "magic"].includes(initialTab) ? initialTab : "signin";
+
+    function render(msgText, msgType) {
+      const msgHtml = msgText ? `<div class="auth-msg ${msgType || ""}">${esc(msgText)}</div>` : "";
+      const formHtml = tab === "signin"
+        ? `<form id="auth-signin-form">
+            <div class="form-row">
+              <label for="au-email">Email</label>
+              <input type="text" id="au-email" class="bevel-input" inputmode="email" autocomplete="email" placeholder="you@example.com" required>
+            </div>
+            <div class="form-row">
+              <label for="au-password">Password</label>
+              <input type="password" id="au-password" class="bevel-input" autocomplete="current-password" placeholder="your password" required>
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="bevel-btn" data-close-modal="1">Cancel</button>
+              <button type="submit" class="bevel-btn bevel-btn-primary">Sign In</button>
+            </div>
+          </form>`
+        : tab === "signup"
+        ? `<form id="auth-signup-form">
+            <div class="form-row">
+              <label for="au-email">Email</label>
+              <input type="text" id="au-email" class="bevel-input" inputmode="email" autocomplete="email" placeholder="you@example.com" required>
+            </div>
+            <div class="form-row">
+              <label for="au-password">Password (min 6 characters)</label>
+              <input type="password" id="au-password" class="bevel-input" minlength="6" autocomplete="new-password" placeholder="choose a password" required>
+            </div>
+            <p style="font-size:11px;color:var(--ink-secondary);margin:0;">After signing up you'll claim your @handle and pixel avatar.</p>
+            <div class="modal-actions">
+              <button type="button" class="bevel-btn" data-close-modal="1">Cancel</button>
+              <button type="submit" class="bevel-btn bevel-btn-primary">Create Account</button>
+            </div>
+          </form>`
+        : `<form id="auth-magic-form">
+            <div class="form-row">
+              <label for="au-email">Email (passwordless login link)</label>
+              <input type="text" id="au-email" class="bevel-input" inputmode="email" autocomplete="email" placeholder="you@example.com" required>
+            </div>
+            <p style="font-size:11px;color:var(--ink-secondary);margin:0;">We'll email you a one-click sign-in link back to NewDevs.</p>
+            <div class="modal-actions">
+              <button type="button" class="bevel-btn" data-close-modal="1">Cancel</button>
+              <button type="submit" class="bevel-btn bevel-btn-primary">Send Magic Link</button>
+            </div>
+          </form>`;
+
+      const body = `
+        <div class="auth-tabs" role="tablist" aria-label="Account options">
+          <button type="button" class="auth-tab-btn ${tab === "signin" ? "active" : ""}" data-auth-tab="signin">Sign In</button>
+          <button type="button" class="auth-tab-btn ${tab === "signup" ? "active" : ""}" data-auth-tab="signup">Create Account</button>
+          <button type="button" class="auth-tab-btn ${tab === "magic" ? "active" : ""}" data-auth-tab="magic">Magic Link</button>
+        </div>
+        ${msgHtml}
+        ${formHtml}`;
+
+      openModal("NewDevs :: Maker Account", body, (root) => {
+        root.querySelectorAll("[data-auth-tab]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            tab = btn.getAttribute("data-auth-tab");
+            render("", "");
+          });
+        });
+
+        const siForm = root.querySelector("#auth-signin-form");
+        if (siForm) {
+          siForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const email = root.querySelector("#au-email").value.trim();
+            const password = root.querySelector("#au-password").value;
+            const res = await BACKEND.signInWithPassword(email, password);
+            if (res.error) return render(res.error, "error");
+            closeModal();
+            showToast("Signed in!");
+          });
+        }
+
+        const suForm = root.querySelector("#auth-signup-form");
+        if (suForm) {
+          suForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const email = root.querySelector("#au-email").value.trim();
+            const password = root.querySelector("#au-password").value;
+            const res = await BACKEND.signUpWithPassword(email, password);
+            if (res.error) return render(res.error, "error");
+            if (res.needsEmailConfirm) {
+              return render("Check your email to confirm your account, then come back to claim your @handle!", "ok");
+            }
+            closeModal();
+            showToast("Account created!");
+          });
+        }
+
+        const mlForm = root.querySelector("#auth-magic-form");
+        if (mlForm) {
+          mlForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const email = root.querySelector("#au-email").value.trim();
+            const res = await BACKEND.signInWithMagicLink(email);
+            if (res.error) return render(res.error, "error");
+            render("Magic link sent! Open it from your email on this device.", "ok");
+          });
+        }
+      });
+    }
+
+    render("", "");
+  }
+
+  function openProfileEditorModal(opts) {
+    if (!authUser) {
+      openAuthModal("signin");
+      return;
+    }
+    const o = opts || {};
+    const isOnboarding = Boolean(o.onboarding || !myMaker);
+    let draftColor = (myMaker && myMaker.color) || AVATAR_COLORS[0];
+    let draftPattern = (myMaker && myMaker.pattern) ? [...myMaker.pattern] : randomAvatarPattern();
+
+    function renderEditor(msgText, msgType) {
+      const msgHtml = msgText ? `<div class="auth-msg ${msgType || ""}">${esc(msgText)}</div>` : "";
+      const previewMaker = { color: draftColor, pattern: draftPattern };
+      const body = `
+        ${isOnboarding ? `<p style="margin:0 0 8px;font-size:11.5px;">Welcome to <strong>NewDevs</strong>! Pick your handle and pixel avatar to finish setting up your Maker Studio.</p>` : ""}
+        ${msgHtml}
+        <div class="profile-avatar-editor">
+          <div id="pe-avatar-preview">${renderIdenticon(previewMaker, 56)}</div>
+          <div style="flex:1;min-width:160px;">
+            <div style="font-size:11px;font-weight:bold;">Pixel Avatar Color</div>
+            <div class="color-swatch-row">
+              ${AVATAR_COLORS.map((hex) => `<button type="button" class="color-swatch-btn ${draftColor === hex ? "active" : ""}" data-pe-color="${hex}" style="background:${hex};" aria-label="Color ${hex}"></button>`).join("")}
+              <button type="button" class="bevel-btn bevel-btn-sm" id="pe-rand-btn">Randomize</button>
+            </div>
+          </div>
+        </div>
+        <form id="profile-editor-form">
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label for="pe-handle">Handle (2-24 chars: letters, numbers, _)</label>
+              <input type="text" id="pe-handle" class="bevel-input" maxlength="24" value="${esc(myMaker ? myMaker.handle : "")}" placeholder="e.g. coby_dev" required>
+            </div>
+            <div class="form-row">
+              <label for="pe-opento">Open To...</label>
+              <select id="pe-opento" class="bevel-select">
+                ${["down to jam", "swapping feedback", "co-building", "just vibing"]
+                  .map((v) => `<option value="${esc(v)}" ${(myMaker && myMaker.openTo === v) ? "selected" : ""}>${esc(v)}</option>`)
+                  .join("")}
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <label for="pe-bio">Short Bio</label>
+            <textarea id="pe-bio" class="bevel-textarea" maxlength="400" placeholder="what do you like building?">${esc(myMaker ? myMaker.bio : "")}</textarea>
+          </div>
+          <div class="form-row">
+            <label for="pe-stack">Favorite Stack / Tools</label>
+            <input type="text" id="pe-stack" class="bevel-input" maxlength="140" value="${esc(myMaker ? myMaker.favoriteStack : "")}" placeholder="e.g. Vanilla JS, Canvas, weird prompts">
+          </div>
+          <div class="modal-actions">
+            ${isOnboarding ? "" : `<button type="button" class="bevel-btn" data-close-modal="1">Cancel</button>`}
+            <button type="submit" class="bevel-btn bevel-btn-primary">${isOnboarding ? "Save & Enter Clubhouse" : "Save Profile"}</button>
+          </div>
+        </form>`;
+
+      openModal(isOnboarding ? "NewDevs :: Claim Your Maker Handle" : "Edit My Maker Studio", body, (root) => {
+        const previewEl = root.querySelector("#pe-avatar-preview");
+        root.querySelectorAll("[data-pe-color]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            draftColor = btn.getAttribute("data-pe-color");
+            root.querySelectorAll("[data-pe-color]").forEach((b) => b.classList.toggle("active", b === btn));
+            previewEl.innerHTML = renderIdenticon({ color: draftColor, pattern: draftPattern }, 56);
+          });
+        });
+        root.querySelector("#pe-rand-btn").addEventListener("click", () => {
+          draftPattern = randomAvatarPattern();
+          previewEl.innerHTML = renderIdenticon({ color: draftColor, pattern: draftPattern }, 56);
+        });
+        root.querySelector("#profile-editor-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const res = await BACKEND.saveMyMaker(authUser.id, {
+            handle: root.querySelector("#pe-handle").value.trim(),
+            openTo: root.querySelector("#pe-opento").value,
+            bio: root.querySelector("#pe-bio").value.trim(),
+            favoriteStack: root.querySelector("#pe-stack").value.trim(),
+            color: draftColor,
+            pattern: draftPattern
+          });
+          if (res.error) return renderEditor(res.error, "error");
+          myMaker = res.maker;
+          state.activeHandle = res.maker.handle;
+          await refreshLiveMakers();
+          closeModal();
+          renderAll();
+          showToast(isOnboarding ? `Welcome, @${myMaker.handle}!` : "Studio updated!");
+        });
+      });
+    }
+
+    renderEditor("", "");
+  }
+
+  async function refreshLiveMakers() {
+    if (!isLiveBackend) return;
+    const res = await BACKEND.fetchMakers();
+    if (!res.error) liveMakers = res.makers || [];
+  }
+
+  async function syncAuthSession(session) {
+    authUser = session ? session.user : null;
+    if (authUser && isLiveBackend) {
+      const { maker } = await BACKEND.fetchMakerById(authUser.id);
+      myMaker = maker || null;
+      if (myMaker) {
+        state.activeHandle = myMaker.handle;
+      } else if (!onboardingPromptShown) {
+        onboardingPromptShown = true;
+        openProfileEditorModal({ onboarding: true });
+      }
+      await refreshLiveMakers();
+    } else {
+      myMaker = null;
+      onboardingPromptShown = false;
+    }
+    renderAll();
+  }
+
   /* ---------- PWA Install & Readiness Modal ---------- */
 
   function openInstallModal() {
     const canNativeInstall = Boolean(deferredInstallPrompt) && !isInstalled;
+    const backendLabel = !isLiveBackend
+      ? "LOCAL DEMO"
+      : dbStatus.ok === true
+      ? "LIVE · CONNECTED"
+      : dbStatus.ok === false
+      ? "LIVE · NEEDS GRANTS"
+      : "LIVE · CHECKING";
+    const backendCls = isLiveBackend && dbStatus.ok === false ? "pwa-check-warn" : "pwa-check-ok";
+    const accountLabel = !isLiveBackend
+      ? `@${state.activeHandle} (LOCAL)`
+      : authUser && myMaker
+      ? `@${myMaker.handle}`
+      : authUser
+      ? "NEEDS HANDLE"
+      : "SIGNED OUT";
     const body = `
       <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;">
         <img src="icons/icon-192.png" width="48" height="48" style="border:1px solid var(--border-outer);border-radius:8px;" alt="NewDevs app icon">
@@ -1723,6 +2038,8 @@
         <div class="pwa-check-row"><span>Service Worker (Offline Cache)</span><span class="pwa-check-ok">[${esc(swStatus.toUpperCase())}]</span></div>
         <div class="pwa-check-row"><span>PNG &amp; Maskable App Icons</span><span class="pwa-check-ok">[192 / 512 / iOS]</span></div>
         <div class="pwa-check-row"><span>Network Status</span><span class="pwa-check-ok">[${ui.online ? "ONLINE" : "OFFLINE"}]</span></div>
+        <div class="pwa-check-row"><span>Backend Mode</span><span class="${backendCls}" id="install-db-status">[${esc(backendLabel)}]</span></div>
+        <div class="pwa-check-row"><span>Account</span><span class="pwa-check-ok">[${esc(accountLabel)}]</span></div>
         <div class="pwa-check-row"><span>Installed Mode</span><span class="pwa-check-ok">[${isInstalled ? "STANDALONE" : "BROWSER"}]</span></div>
       </div>
 
@@ -1745,6 +2062,16 @@
       </div>`;
 
     openModal("NewDevs :: Install PWA App", body, (root) => {
+      if (isLiveBackend) {
+        BACKEND.testConnection().then((res) => {
+          dbStatus = res;
+          const el = root.querySelector("#install-db-status");
+          if (el) {
+            el.textContent = res.ok ? "[LIVE · CONNECTED]" : "[LIVE · NEEDS GRANTS]";
+            el.className = res.ok ? "pwa-check-ok" : "pwa-check-warn";
+          }
+        });
+      }
       const nativeBtn = root.querySelector("#trigger-native-install-btn");
       if (nativeBtn) {
         nativeBtn.addEventListener("click", async () => {
@@ -1819,7 +2146,6 @@
 
     // Masthead buttons
     document.getElementById("share-creation-btn").addEventListener("click", () => openShareModal());
-    document.getElementById("change-handle-btn").addEventListener("click", () => openHandleModal());
 
     // PWA Mode & Install buttons
     document.getElementById("open-pwa-mode-btn").addEventListener("click", () => {
@@ -2022,6 +2348,34 @@
         return;
       }
 
+      if (target.id === "change-handle-btn") {
+        openHandleModal();
+        return;
+      }
+
+      const openAuthBtn = target.closest("[data-open-auth]");
+      if (openAuthBtn) {
+        openAuthModal(openAuthBtn.getAttribute("data-open-auth"));
+        return;
+      }
+
+      if (target.closest("[data-edit-my-profile]")) {
+        openProfileEditorModal();
+        return;
+      }
+
+      if (target.closest("[data-sign-out]")) {
+        BACKEND.signOut().then(() => {
+          authUser = null;
+          myMaker = null;
+          state.activeHandle = "Guest";
+          onboardingPromptShown = false;
+          renderAll();
+          showToast("Signed out.");
+        });
+        return;
+      }
+
       if (target.closest("[data-new-thread]")) {
         openNewThreadModal();
       }
@@ -2087,6 +2441,16 @@
   startClock();
   registerPwaHooks();
   renderAll();
+  if (isLiveBackend) {
+    BACKEND.testConnection().then((res) => {
+      dbStatus = res;
+      if (res.ok) refreshLiveMakers().then(() => renderAll());
+    });
+    BACKEND.getSession().then((session) => syncAuthSession(session));
+    BACKEND.onAuthStateChange((_event, session) => {
+      syncAuthSession(session);
+    });
+  }
   if (urlParams.get("action") === "share") {
     openShareModal();
   }
