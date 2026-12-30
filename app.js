@@ -985,7 +985,11 @@
           ${filteredMakers
             .map((m) => {
               const buildCount = getAllCreations().filter((c) => c.makerId === m.id).length;
-              const badge = m.isReal ? ` <span class="member-badge">[MEMBER]</span>` : "";
+              const badge = m.isAdmin
+                ? ` <span class="admin-badge">[ADMIN]</span>`
+                : m.isReal
+                ? ` <span class="member-badge">[MEMBER]</span>`
+                : "";
               return `
             <article class="member-card">
               ${renderIdenticon(m, 44)}
@@ -1341,7 +1345,7 @@
         <div style="flex:1;min-width:0;">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
             <h2 class="detail-title" style="margin:0;">
-              <span class="status-dot ${m.online ? "" : "offline"}" aria-hidden="true"></span>${esc(m.handle)}'s Studio${m.isReal ? ` <span class="member-badge">[MEMBER]</span>` : ""}
+              <span class="status-dot ${m.online ? "" : "offline"}" aria-hidden="true"></span>${esc(m.handle)}'s Studio${m.isAdmin ? ` <span class="admin-badge">[ADMIN]</span>` : m.isReal ? ` <span class="member-badge">[MEMBER]</span>` : ""}
             </h2>
             <div style="display:flex;align-items:center;gap:6px;">
               <span class="intent-tag">${esc(m.openTo)}</span>
@@ -1876,7 +1880,7 @@
             <img src="icons/icon-192.png" class="pwa-brand-emblem" alt="">
             <span>
               <span class="pwa-brand-title" style="display:block;">NewDevs</span>
-              <span class="pwa-brand-sub" style="display:block;">${esc(formatOnlineSummary())} &middot; @${esc(state.activeHandle)}</span>
+              <span class="pwa-brand-sub" style="display:block;">${esc(formatOnlineSummary())} &middot; @${esc(state.activeHandle)}${isAdminUser() ? " [ADMIN]" : ""}</span>
             </span>
           </button>
           <div class="pwa-topbar-actions">
@@ -1891,7 +1895,8 @@
 
     if (ui.pwaTab === "lobby") {
       const creations = getFilteredCreations();
-      const spot = state.creations.find((c) => c.featured) || state.creations[0];
+      const allC = getAllCreations();
+      const spot = allC.find((c) => c.isReal && c.featured) || allC.find((c) => c.featured) || allC[0];
       const pills = `<div class="pwa-pill-row">
         <button type="button" class="pwa-pill ${!ui.tableFilter ? "active" : ""}" data-pwa-clear-table="1">All Tables</button>
         ${window.NEWDEVS_TABLES.map(
@@ -2051,7 +2056,7 @@
           ? `<div class="pwa-jam-strip">
               <div>
                 <div class="pwa-jam-strip-meta">SIGNED IN</div>
-                <div class="pwa-jam-strip-title">@${esc(myMaker.handle)}</div>
+                <div class="pwa-jam-strip-title">@${esc(myMaker.handle)}${myMaker.isAdmin ? ` <span class="admin-badge">[ADMIN]</span>` : ""}</div>
               </div>
               <div style="display:flex;gap:5px;">
                 <button type="button" class="bevel-btn bevel-btn-sm" data-edit-my-profile="1">Edit</button>
@@ -2090,7 +2095,11 @@
           <div class="pwa-card-stack">
             ${filteredMakers.map((m) => {
               const buildCount = getAllCreations().filter((c) => c.makerId === m.id).length;
-              const badge = m.isReal ? ` <span class="member-badge">[MEMBER]</span>` : "";
+              const badge = m.isAdmin
+                ? ` <span class="admin-badge">[ADMIN]</span>`
+                : m.isReal
+                ? ` <span class="member-badge">[MEMBER]</span>`
+                : "";
               return `
                 <article class="member-card">
                   ${renderIdenticon(m, 40)}
