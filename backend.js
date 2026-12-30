@@ -58,7 +58,7 @@
       bio: row.bio || "",
       favoriteStack: row.favorite_stack || "",
       color: row.color || "#1d4b8f",
-      pattern: Array.isArray(row.pattern) && row.pattern.length === 15
+      pattern: Array.isArray(row.pattern) && (row.pattern.length === 64 || row.pattern.length === 15)
         ? row.pattern
         : [1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 1],
       isAdmin: Boolean(row.is_admin),
@@ -209,7 +209,7 @@
       open_to: profile.openTo || "just vibing",
       favorite_stack: String(profile.favoriteStack || "").trim().slice(0, 140),
       color: profile.color || "#1d4b8f",
-      pattern: Array.isArray(profile.pattern) && profile.pattern.length === 15
+      pattern: Array.isArray(profile.pattern) && (profile.pattern.length === 64 || profile.pattern.length === 15)
         ? profile.pattern
         : [1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 1]
     };
@@ -615,6 +615,7 @@
       playable: Boolean(cleanUrl),
       remixable: Boolean(payload.remixable),
       table_slug: payload.table || "tiny-games",
+      vibe_tags: Array.isArray(payload.vibeTags) ? payload.vibeTags : undefined,
       jam_id: payload.jamId || null,
       spark: String(payload.spark || "").trim().slice(0, 600),
       tools: String(payload.tools || "").trim().slice(0, 140),

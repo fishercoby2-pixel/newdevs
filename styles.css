@@ -1888,8 +1888,8 @@ body.pwa-fullscreen .pwa-app-root {
 /* Segmented Control (Builds Tab) */
 .pwa-segmented {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
   background: var(--surface-well);
   border: 1px solid var(--border-outer);
   border-radius: 6px;
@@ -1902,10 +1902,11 @@ body.pwa-fullscreen .pwa-app-root {
   color: var(--ink-secondary);
   border: 1px solid transparent;
   border-radius: 4px;
-  padding: 5px 4px;
+  padding: 5px 2px;
   font-family: var(--font-web20);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .pwa-seg-btn.active {
@@ -2593,6 +2594,139 @@ body.pwa-mode .forum-post-author {
 
 .mod-inline-btn.mod-del-btn:hover {
   color: #a82424;
+}
+
+/* Idea Graveyard */
+.tag-bracket.rip {
+  background: #353840;
+  border-color: #1b1d21;
+  color: #e6e4dc;
+}
+
+.graveyard-banner {
+  background: var(--chrome-dark);
+  color: var(--ink-on-dark);
+  border: 2px solid #16181c;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.2);
+}
+
+.graveyard-banner-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.graveyard-banner h2 {
+  margin: 0;
+  font-family: var(--font-8bit);
+  font-size: 12px;
+  font-weight: normal;
+  line-height: 1.4;
+  color: var(--ink-on-dark);
+}
+
+.graveyard-banner p {
+  margin: 0;
+  font-size: 11px;
+  color: #cfd2da;
+}
+
+/* Interactive 8x8 Pixel Avatar Maker */
+.pixel-maker-wrap {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  background: var(--surface-panel);
+  border: 1px solid var(--border-mid);
+  border-radius: 6px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+
+.pixel-grid-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.pixel-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  width: 192px;
+  height: 192px;
+  border: 2px solid var(--chrome-dark);
+  border-radius: 4px;
+  background: #f9f8f4;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.pixel-cell {
+  border: 1px solid rgba(27, 29, 33, 0.08);
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+  background: #f9f8f4;
+}
+
+.pixel-maker-controls {
+  flex: 1;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pixel-preview-pair {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.pixel-brush-row,
+.pixel-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.pixel-brush-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface-paper);
+  color: var(--ink);
+  border: 1px solid var(--border-outer);
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-family: var(--font-meta);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.pixel-brush-btn.active {
+  border-color: #16181c;
+  background: var(--accent-tint);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.brush-dot {
+  width: 9px;
+  height: 9px;
+  border: 1px solid #1b1d21;
+  border-radius: 2px;
+  display: inline-block;
 }
 
 .danger-btn {

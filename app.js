@@ -60,7 +60,61 @@
   let dbStatus = isLiveBackend ? { ok: null, mode: "live", detail: "Checking..." } : { ok: false, mode: "demo", detail: "Local Demo" };
   let onboardingPromptShown = false;
 
-  const AVATAR_COLORS = ["#1d4b8f", "#2b2e34", "#3b5e43", "#4c3a75", "#5c4a38", "#3f4f63"];
+  const AVATAR_COLORS = ["#1d4b8f", "#2b2e34", "#3b5e43", "#4c3a75", "#8c3b3b", "#5c4a38", "#2f6f73", "#a66321"];
+
+  // 8x8 Pixel Avatar Presets (0=paper, 1=primary color, 2=charcoal ink, 3=warm gold)
+  const AVATAR_PRESETS = {
+    robot: [
+      0,0,0,3,3,0,0,0,
+      0,0,0,2,2,0,0,0,
+      0,1,1,1,1,1,1,0,
+      0,1,2,1,1,2,1,0,
+      2,1,1,1,1,1,1,2,
+      0,1,2,3,3,2,1,0,
+      0,1,1,1,1,1,1,0,
+      0,0,2,0,0,2,0,0
+    ],
+    cat: [
+      0,2,0,0,0,0,2,0,
+      0,1,2,0,0,2,1,0,
+      0,1,1,1,1,1,1,0,
+      0,1,2,1,1,2,1,0,
+      0,1,1,3,3,1,1,0,
+      2,1,1,2,2,1,1,2,
+      0,0,1,1,1,1,0,0,
+      0,0,1,0,0,1,0,0
+    ],
+    ghost: [
+      0,0,1,1,1,1,0,0,
+      0,1,1,1,1,1,1,0,
+      0,1,2,1,1,2,1,0,
+      0,1,2,1,1,2,1,0,
+      0,1,1,3,3,1,1,0,
+      0,1,1,1,1,1,1,0,
+      0,1,1,1,1,1,1,0,
+      0,1,0,1,0,1,0,1
+    ],
+    wizard: [
+      0,0,0,3,1,0,0,0,
+      0,0,1,1,1,1,0,0,
+      0,1,1,3,3,1,1,0,
+      2,2,2,2,2,2,2,2,
+      0,0,2,1,1,2,0,0,
+      0,0,2,3,3,2,0,0,
+      0,0,1,1,1,1,0,0,
+      0,1,1,0,0,1,1,0
+    ],
+    crt: [
+      0,2,2,2,2,2,2,0,
+      2,1,1,1,1,1,1,2,
+      2,1,3,1,1,3,1,2,
+      2,1,1,1,1,1,1,2,
+      2,1,1,3,3,1,1,2,
+      0,2,2,2,2,2,2,0,
+      0,0,0,2,2,0,0,0,
+      0,0,2,2,2,2,0,0
+    ]
+  };
 
   let activeRainLoops = [];
   let activeTimerInterval = null;
@@ -322,8 +376,21 @@
     liveShouts = liveShouts.filter((x) => x.id !== shoutId);
   }
 
+  function isGraveyard(c) {
+    return Boolean(c && Array.isArray(c.vibeTags) && c.vibeTags.includes("graveyard"));
+  }
+
   function randomAvatarPattern() {
-    return Array.from({ length: 15 }, () => (Math.random() > 0.45 ? 1 : 0));
+    const out = Array(64).fill(0);
+    for (let y = 1; y < 7; y++) {
+      for (let x = 0; x < 4; x++) {
+        const r = Math.random();
+        const v = r > 0.88 ? 3 : r > 0.65 ? 2 : r > 0.35 ? 1 : 0;
+        out[y * 8 + x] = v;
+        out[y * 8 + (7 - x)] = v;
+      }
+    }
+    return out;
   }
 
   function getMaker(id) {
@@ -363,8 +430,22 @@
     const s = size || 20;
     const p = maker.pattern || [1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 1];
     const color = maker.color || "#2b2e34";
+    if (Array.isArray(p) && p.length === 64) {
+      const palette = [null, color, "#1b1d21", "#d89a2b"];
+      let rects = "";
+      for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+          const val = p[row * 8 + col];
+          const fill = palette[val];
+          if (fill) {
+            rects += `<rect x="${col + 1}" y="${row + 1}" width="1" height="1" fill="${fill}"/>`;
+          }
+        }
+      }
+      return `<svg class="identicon" width="${s}" height="${s}" viewBox="0 0 10 10" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" aria-hidden="true"><rect width="10" height="10" fill="#f9f8f4"/>${rects}</svg>`;
+    }
     let rects = "";
-    // 5x5 mirrored identicon from 15 bits
+    // Legacy 5x5 mirrored identicon from 15 bits
     for (let row = 0; row < 5; row++) {
       for (let col = 0; col < 3; col++) {
         if (p[row * 3 + col]) {
@@ -599,6 +680,11 @@
   function getFilteredCreations(opts) {
     const o = opts || {};
     return getAllCreations().filter((c) => {
+      if (o.graveyardOnly) {
+        if (!isGraveyard(c)) return false;
+      } else if (isGraveyard(c)) {
+        return false;
+      }
       if (o.stage && c.stage !== o.stage) return false;
       if (o.jamId && c.jamId !== o.jamId) return false;
       if (ui.tableFilter && c.table !== ui.tableFilter) return false;
@@ -694,8 +780,8 @@
     const tablesEl = document.getElementById("sidebar-tables");
     tablesEl.innerHTML = `<ul class="table-nav-list">${window.NEWDEVS_TABLES.map((tbl) => {
       const count =
-        state.creations.filter((c) => c.table === tbl.id).length +
-        state.threads.filter((t) => t.table === tbl.id).length;
+        getAllCreations().filter((c) => c.table === tbl.id).length +
+        getAllThreads().filter((t) => t.table === tbl.id).length;
       const active = ui.tableFilter === tbl.id ? "active" : "";
       return `
       <li class="table-nav-item">
@@ -723,8 +809,9 @@
 
   function renderCreationTags(c) {
     const bits = [];
+    if (isGraveyard(c)) bits.push(`<span class="tag-bracket rip">[R.I.P.]</span>`);
     if (c.playable) bits.push(`<span class="tag-bracket playable">[PLAYABLE]</span>`);
-    if (c.stage === "wip") bits.push(`<span class="tag-bracket wip">[WIP]</span>`);
+    if (c.stage === "wip" && !isGraveyard(c)) bits.push(`<span class="tag-bracket wip">[WIP]</span>`);
     if (c.remixable) bits.push(`<span class="tag-bracket remix">[REMIXABLE]</span>`);
     bits.push(`<span class="tag-bracket table">#${esc(c.table)}</span>`);
     return bits.join("");
@@ -981,6 +1068,24 @@
           ${renderViewToggle()}
         </div>
         ${renderCreationsSection(wips)}`;
+    } else if (ui.tab === "graveyard") {
+      const dead = getFilteredCreations({ graveyardOnly: true });
+      html += `
+        <section class="graveyard-banner">
+          <div class="graveyard-banner-top">
+            <h2>R.I.P. Idea Graveyard</h2>
+            <button type="button" class="bevel-btn bevel-btn-primary bevel-btn-sm" id="view-bury-btn">+ Bury an Idea</button>
+          </div>
+          <p>Abandoned builds, wild half-baked concepts, and prototypes that hit a wall. Upvote ideas you wish existed or hit <strong>Revive This Idea</strong> to bring one back to life!</p>
+        </section>
+        <div class="section-bar">
+          <div>
+            <h2 class="section-title">Buried Ideas (${dead.length})</h2>
+            <div class="section-sub">Nothing good ever truly dies in a maker clubhouse</div>
+          </div>
+          ${renderViewToggle()}
+        </div>
+        ${dead.length ? renderCreationsSection(dead) : `<div class="empty-state">No buried ideas yet! Got a stalled prototype or wild thought gathering dust? Hit <strong>+ Bury an Idea</strong> so someone else can revive it.</div>`}`;
     } else if (ui.tab === "think-tank") {
       const threads = getFilteredThreads();
       html += `
@@ -1080,6 +1185,9 @@
 
     const jamInlineBtn = root.querySelector("#jam-enter-inline");
     if (jamInlineBtn) jamInlineBtn.addEventListener("click", () => openShareModal({ jamId: "jam14" }));
+
+    const buryBtn = root.querySelector("#view-bury-btn");
+    if (buryBtn) buryBtn.addEventListener("click", () => openShareModal({ graveyard: true }));
   }
 
   /* ---------- Modal Shell ---------- */
@@ -1184,7 +1292,7 @@
           <div class="tag-row" style="gap:6px;">
             ${renderCreationUpvoteBtn(c)}
             ${c.demoUrl ? `<a class="bevel-btn bevel-btn-primary demo-link-btn" href="${esc(c.demoUrl)}" target="_blank" rel="noopener noreferrer">Open Live Demo &#8599;</a>` : ""}
-            <button type="button" class="bevel-btn ${c.demoUrl ? "" : "bevel-btn-primary"}" data-remix-creation="${esc(c.id)}">Remix This Build</button>
+            <button type="button" class="bevel-btn ${c.demoUrl ? "" : "bevel-btn-primary"}" data-remix-creation="${esc(c.id)}">${isGraveyard(c) ? "Revive This Idea" : "Remix This Build"}</button>
             <button type="button" class="bevel-btn" data-open-maker="${esc(maker.id)}">Visit ${esc(maker.handle)}'s Studio</button>
             ${canEditCreation(c) ? `<button type="button" class="bevel-btn" data-edit-creation="${esc(c.id)}">Edit Build</button>` : ""}
             ${c.isReal && isAdminUser() ? `<button type="button" class="bevel-btn" data-toggle-featured="${esc(c.id)}">${c.featured ? "Unfeature" : "Feature in Spotlight"}</button>` : ""}
@@ -1537,6 +1645,8 @@
     const defaultLooking = editing && editing.howVibed ? editing.howVibed.lookingFor || "Just vibes" : "Just vibes";
     const defaultStage = editing ? editing.stage : "wip";
     const defaultRemixable = editing ? Boolean(editing.remixable) : true;
+    const defaultGraveyard = editing ? isGraveyard(editing) : Boolean(o.graveyard);
+    const reviving = Boolean(parent && isGraveyard(parent));
 
     const body = `
       ${
@@ -1619,16 +1729,21 @@
         <div class="form-row">
           <label class="checkbox-inline"><input type="checkbox" id="sc-remixable" ${defaultRemixable ? "checked" : ""}> Open to Remix</label>
           <label class="checkbox-inline"><input type="checkbox" id="sc-jam" ${defaultJam ? "checked" : ""}> Submit to Weekend Jam #14</label>
+          <label class="checkbox-inline"><input type="checkbox" id="sc-graveyard" ${defaultGraveyard ? "checked" : ""}> Bury in Idea Graveyard [R.I.P.]</label>
         </div>
 
         <div class="modal-actions">
           <button type="button" class="bevel-btn" data-close-modal="1">Cancel</button>
-          <button type="submit" class="bevel-btn bevel-btn-primary" id="sc-submit-btn">${editing ? "Save Changes" : "Post Creation"}</button>
+          <button type="submit" class="bevel-btn bevel-btn-primary" id="sc-submit-btn">${editing ? "Save Changes" : defaultGraveyard ? "Bury Idea" : reviving ? "Revive Idea" : "Post Creation"}</button>
         </div>
       </form>`;
 
     const modalTitle = editing
       ? `Edit Creation :: ${editing.title}`
+      : reviving
+      ? `Revive Idea :: ${parent.title}`
+      : defaultGraveyard
+      ? "Bury an Idea :: Idea Graveyard"
       : parent
       ? `Remix Creation :: ${parent.title}`
       : "Share a Creation";
@@ -1682,6 +1797,13 @@
           }
 
           const demoInput = root.querySelector("#sc-demo-url");
+          const isBury = Boolean(root.querySelector("#sc-graveyard") && root.querySelector("#sc-graveyard").checked);
+          const baseTags = editing && Array.isArray(editing.vibeTags)
+            ? editing.vibeTags.filter((t) => t !== "graveyard")
+            : parent
+            ? [reviving ? "revived" : "remix", "fresh"]
+            : ["fresh"];
+          const finalTags = isBury ? [...baseTags, "graveyard"] : baseTags;
           const payload = {
             title,
             spark,
@@ -1691,7 +1813,7 @@
             remixable: root.querySelector("#sc-remixable").checked,
             remixedFrom: parent && parent.isReal ? parent.id : null,
             table: root.querySelector("#sc-table").value,
-            vibeTags: parent ? ["remix", "fresh"] : ["fresh"],
+            vibeTags: finalTags,
             jamId: root.querySelector("#sc-jam").checked ? "jam14" : null,
             tools: root.querySelector("#sc-tools").value.trim(),
             timeSpent: root.querySelector("#sc-time").value.trim(),
@@ -1727,12 +1849,12 @@
           closeModal();
           if (ui.pwaMode) {
             ui.pwaTab = "builds";
-            ui.pwaBuildsFilter = res.creation.jamId ? "jam14" : "all";
+            ui.pwaBuildsFilter = isBury ? "graveyard" : res.creation.jamId ? "jam14" : "all";
           } else {
-            ui.tab = res.creation.jamId ? "jams" : "creations";
+            ui.tab = isBury ? "graveyard" : res.creation.jamId ? "jams" : "creations";
           }
           renderAll();
-          showToast(`Posted "${title}" live!`);
+          showToast(isBury ? `Buried "${title}" in Idea Graveyard.` : `Posted "${title}" live!`);
           return;
         }
 
@@ -2071,6 +2193,7 @@
           </section>`
         : "";
 
+      const graveCount = getAllCreations().filter(isGraveyard).length;
       bodyHtml = `
         <div class="pwa-scroll">
           ${offlineBanner}
@@ -2081,6 +2204,13 @@
               <div class="pwa-jam-strip-title">&ldquo;Tiny Daily Utilities&rdquo;</div>
             </div>
             <button type="button" class="bevel-btn bevel-btn-sm" data-pwa-jump-jam="1">Entries</button>
+          </div>
+          <div class="pwa-jam-strip">
+            <div>
+              <div class="pwa-jam-strip-meta">IDEA GRAVEYARD &middot; ${graveCount} BURIED</div>
+              <div class="pwa-jam-strip-title">Stalled builds &amp; wild ideas</div>
+            </div>
+            <button type="button" class="bevel-btn bevel-btn-sm" data-pwa-jump-graveyard="1">Visit</button>
           </div>
           ${spotHtml}
           <div class="pwa-sec-head">
@@ -2110,18 +2240,31 @@
     } else if (ui.pwaTab === "builds") {
       const opts = ui.pwaBuildsFilter === "wip"
         ? { stage: "wip" }
+        : ui.pwaBuildsFilter === "graveyard"
+        ? { graveyardOnly: true }
         : ui.pwaBuildsFilter === "jam14"
         ? { jamId: "jam14" }
         : {};
       const list = getFilteredCreations(opts);
+      const graveIntro = ui.pwaBuildsFilter === "graveyard"
+        ? `<section class="graveyard-banner" style="padding:8px 10px;margin-bottom:9px;">
+            <div class="graveyard-banner-top" style="margin-bottom:4px;">
+              <h2 style="font-size:10px;">R.I.P. Idea Graveyard</h2>
+              <button type="button" class="bevel-btn bevel-btn-sm bevel-btn-primary" id="pwa-bury-btn">+ Bury</button>
+            </div>
+            <p style="font-size:10.5px;">Stalled builds &amp; wild concepts. Upvote or tap <strong>Revive This Idea</strong>!</p>
+          </section>`
+        : "";
       bodyHtml = `
         <div class="pwa-scroll">
           ${offlineBanner}
           <div class="pwa-segmented" role="tablist" aria-label="Filter creations">
-            <button type="button" class="pwa-seg-btn ${ui.pwaBuildsFilter === "all" ? "active" : ""}" data-pwa-builds-filter="all">All Builds</button>
-            <button type="button" class="pwa-seg-btn ${ui.pwaBuildsFilter === "wip" ? "active" : ""}" data-pwa-builds-filter="wip">WIP Kitchen</button>
+            <button type="button" class="pwa-seg-btn ${ui.pwaBuildsFilter === "all" ? "active" : ""}" data-pwa-builds-filter="all">All</button>
+            <button type="button" class="pwa-seg-btn ${ui.pwaBuildsFilter === "wip" ? "active" : ""}" data-pwa-builds-filter="wip">WIP</button>
+            <button type="button" class="pwa-seg-btn ${ui.pwaBuildsFilter === "graveyard" ? "active" : ""}" data-pwa-builds-filter="graveyard">Graveyard</button>
             <button type="button" class="pwa-seg-btn ${ui.pwaBuildsFilter === "jam14" ? "active" : ""}" data-pwa-builds-filter="jam14">Jam #14</button>
           </div>
+          ${graveIntro}
           <div class="pwa-pill-row">
             <button type="button" class="pwa-pill ${!ui.tableFilter ? "active" : ""}" data-pwa-clear-table="1">All Tables</button>
             ${window.NEWDEVS_TABLES.map(
@@ -2129,7 +2272,7 @@
             ).join("")}
           </div>
           <div class="pwa-card-stack">
-            ${list.length ? list.map(renderPwaCreationCard).join("") : `<div class="empty-state">No builds match this filter yet.</div>`}
+            ${list.length ? list.map(renderPwaCreationCard).join("") : `<div class="empty-state">${ui.pwaBuildsFilter === "graveyard" ? "No buried ideas yet! Tap <strong>+ Bury</strong> to drop one in." : "No builds match this filter yet."}</div>`}
           </div>
         </div>`;
     } else if (ui.pwaTab === "shout") {
@@ -2298,6 +2441,9 @@
 
     const insBtn = appRoot.querySelector("#pwa-makers-install-btn");
     if (insBtn) insBtn.addEventListener("click", () => openInstallModal());
+
+    const pwaBuryBtn = appRoot.querySelector("#pwa-bury-btn");
+    if (pwaBuryBtn) pwaBuryBtn.addEventListener("click", () => openShareModal({ graveyard: true }));
   }
 
   /* ---------- Piece 2: Real Auth & Maker Studio Editor Modals ---------- */
@@ -2420,21 +2566,62 @@
     const o = opts || {};
     const isOnboarding = Boolean(o.onboarding || !myMaker);
     let draftColor = (myMaker && myMaker.color) || AVATAR_COLORS[0];
-    let draftPattern = (myMaker && myMaker.pattern) ? [...myMaker.pattern] : randomAvatarPattern();
+    let draftPattern = (myMaker && Array.isArray(myMaker.pattern) && myMaker.pattern.length === 64)
+      ? [...myMaker.pattern]
+      : [...AVATAR_PRESETS.robot];
+    let activeBrush = 1; // 0=erase, 1=primary, 2=ink, 3=gold
+    let mirrorOn = true;
+
+    function getBrushHex(val) {
+      if (val === 1) return draftColor;
+      if (val === 2) return "#1b1d21";
+      if (val === 3) return "#d89a2b";
+      return "#f9f8f4";
+    }
 
     function renderEditor(msgText, msgType) {
       const msgHtml = msgText ? `<div class="auth-msg ${msgType || ""}">${esc(msgText)}</div>` : "";
       const previewMaker = { color: draftColor, pattern: draftPattern };
+      const gridCells = draftPattern
+        .map((v, i) => `<div class="pixel-cell" data-px="${i}" style="background:${getBrushHex(v)};"></div>`)
+        .join("");
+
       const body = `
-        ${isOnboarding ? `<p style="margin:0 0 8px;font-size:11.5px;">Welcome to <strong>NewDevs</strong>! Pick your handle and pixel avatar to finish setting up your Maker Studio.</p>` : ""}
+        ${isOnboarding ? `<p style="margin:0 0 8px;font-size:11.5px;">Welcome to <strong>NewDevs</strong>! Pick your handle and draw an 8&times;8 pixel avatar for your Maker Studio.</p>` : ""}
         ${msgHtml}
-        <div class="profile-avatar-editor">
-          <div id="pe-avatar-preview">${renderIdenticon(previewMaker, 56)}</div>
-          <div style="flex:1;min-width:160px;">
-            <div style="font-size:11px;font-weight:bold;">Pixel Avatar Color</div>
-            <div class="color-swatch-row">
-              ${AVATAR_COLORS.map((hex) => `<button type="button" class="color-swatch-btn ${draftColor === hex ? "active" : ""}" data-pe-color="${hex}" style="background:${hex};" aria-label="Color ${hex}"></button>`).join("")}
-              <button type="button" class="bevel-btn bevel-btn-sm" id="pe-rand-btn">Randomize</button>
+        <div class="pixel-maker-wrap">
+          <div class="pixel-grid-col">
+            <div class="pixel-editor-grid" id="pe-grid" aria-label="8x8 pixel avatar canvas">${gridCells}</div>
+            <div style="font-size:10px;color:var(--ink-secondary);font-family:var(--font-meta);">tap or drag to paint</div>
+          </div>
+          <div class="pixel-maker-controls">
+            <div class="pixel-preview-pair">
+              <div id="pe-avatar-preview">${renderIdenticon(previewMaker, 56)}</div>
+              <div id="pe-avatar-preview-sm">${renderIdenticon(previewMaker, 24)}</div>
+              <button type="button" class="bevel-btn bevel-btn-sm ${mirrorOn ? "active" : ""}" id="pe-mirror-btn">Mirror: ${mirrorOn ? "ON" : "OFF"}</button>
+            </div>
+            <div>
+              <div style="font-size:10.5px;font-weight:bold;margin-bottom:3px;">Brush</div>
+              <div class="pixel-brush-row">
+                <button type="button" class="pixel-brush-btn ${activeBrush === 1 ? "active" : ""}" data-pe-brush="1"><span class="brush-dot" id="pe-dot-primary" style="background:${draftColor};"></span>Color</button>
+                <button type="button" class="pixel-brush-btn ${activeBrush === 2 ? "active" : ""}" data-pe-brush="2"><span class="brush-dot" style="background:#1b1d21;"></span>Ink</button>
+                <button type="button" class="pixel-brush-btn ${activeBrush === 3 ? "active" : ""}" data-pe-brush="3"><span class="brush-dot" style="background:#d89a2b;"></span>Gold</button>
+                <button type="button" class="pixel-brush-btn ${activeBrush === 0 ? "active" : ""}" data-pe-brush="0"><span class="brush-dot" style="background:#f9f8f4;"></span>Erase</button>
+              </div>
+            </div>
+            <div>
+              <div style="font-size:10.5px;font-weight:bold;margin-bottom:2px;">Primary Color</div>
+              <div class="color-swatch-row">
+                ${AVATAR_COLORS.map((hex) => `<button type="button" class="color-swatch-btn ${draftColor === hex ? "active" : ""}" data-pe-color="${hex}" style="background:${hex};" aria-label="Color ${hex}"></button>`).join("")}
+              </div>
+            </div>
+            <div>
+              <div style="font-size:10.5px;font-weight:bold;margin-bottom:3px;">Presets &amp; Tools</div>
+              <div class="pixel-preset-row">
+                ${Object.keys(AVATAR_PRESETS).map((k) => `<button type="button" class="bevel-btn bevel-btn-sm" data-pe-preset="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}
+                <button type="button" class="bevel-btn bevel-btn-sm" id="pe-rand-btn">Random</button>
+                <button type="button" class="bevel-btn bevel-btn-sm" id="pe-clear-btn">Clear</button>
+              </div>
             </div>
           </div>
         </div>
@@ -2469,17 +2656,96 @@
 
       openModal(isOnboarding ? "NewDevs :: Claim Your Maker Handle" : "Edit My Maker Studio", body, (root) => {
         const previewEl = root.querySelector("#pe-avatar-preview");
+        const previewSmEl = root.querySelector("#pe-avatar-preview-sm");
+        const gridEl = root.querySelector("#pe-grid");
+        const primaryDot = root.querySelector("#pe-dot-primary");
+        let painting = false;
+
+        function refreshPreviewsAndGrid() {
+          previewEl.innerHTML = renderIdenticon({ color: draftColor, pattern: draftPattern }, 56);
+          previewSmEl.innerHTML = renderIdenticon({ color: draftColor, pattern: draftPattern }, 24);
+          if (primaryDot) primaryDot.style.background = draftColor;
+          gridEl.querySelectorAll(".pixel-cell").forEach((cell) => {
+            const idx = Number(cell.getAttribute("data-px"));
+            cell.style.background = getBrushHex(draftPattern[idx]);
+          });
+        }
+
+        function paintCell(idx) {
+          if (idx < 0 || idx >= 64) return;
+          draftPattern[idx] = activeBrush;
+          if (mirrorOn) {
+            const row = Math.floor(idx / 8);
+            const col = idx % 8;
+            draftPattern[row * 8 + (7 - col)] = activeBrush;
+          }
+          refreshPreviewsAndGrid();
+        }
+
+        function cellIndexFromEvent(e) {
+          const el = document.elementFromPoint(e.clientX, e.clientY);
+          if (!el || !el.classList.contains("pixel-cell")) return -1;
+          return Number(el.getAttribute("data-px"));
+        }
+
+        gridEl.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          painting = true;
+          paintCell(cellIndexFromEvent(e));
+        });
+        gridEl.addEventListener("pointermove", (e) => {
+          if (!painting) return;
+          e.preventDefault();
+          paintCell(cellIndexFromEvent(e));
+        });
+        window.addEventListener("pointerup", () => {
+          painting = false;
+        });
+
+        root.querySelectorAll("[data-pe-brush]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            activeBrush = Number(btn.getAttribute("data-pe-brush"));
+            root.querySelectorAll("[data-pe-brush]").forEach((b) => b.classList.toggle("active", b === btn));
+          });
+        });
+
+        const mirrorBtn = root.querySelector("#pe-mirror-btn");
+        mirrorBtn.addEventListener("click", () => {
+          mirrorOn = !mirrorOn;
+          mirrorBtn.textContent = `Mirror: ${mirrorOn ? "ON" : "OFF"}`;
+          mirrorBtn.classList.toggle("active", mirrorOn);
+        });
+
         root.querySelectorAll("[data-pe-color]").forEach((btn) => {
           btn.addEventListener("click", () => {
             draftColor = btn.getAttribute("data-pe-color");
+            activeBrush = 1;
             root.querySelectorAll("[data-pe-color]").forEach((b) => b.classList.toggle("active", b === btn));
-            previewEl.innerHTML = renderIdenticon({ color: draftColor, pattern: draftPattern }, 56);
+            root.querySelectorAll("[data-pe-brush]").forEach((b) => b.classList.toggle("active", b.getAttribute("data-pe-brush") === "1"));
+            refreshPreviewsAndGrid();
           });
         });
+
+        root.querySelectorAll("[data-pe-preset]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const p = AVATAR_PRESETS[btn.getAttribute("data-pe-preset")];
+            if (p) {
+              draftPattern = [...p];
+              refreshPreviewsAndGrid();
+            }
+          });
+        });
+
         root.querySelector("#pe-rand-btn").addEventListener("click", () => {
           draftPattern = randomAvatarPattern();
-          previewEl.innerHTML = renderIdenticon({ color: draftColor, pattern: draftPattern }, 56);
+          refreshPreviewsAndGrid();
         });
+
+        root.querySelector("#pe-clear-btn").addEventListener("click", () => {
+          draftPattern = Array(64).fill(0);
+          refreshPreviewsAndGrid();
+        });
+
         root.querySelector("#profile-editor-form").addEventListener("submit", async (e) => {
           e.preventDefault();
           const res = await BACKEND.saveMyMaker(authUser.id, {
@@ -2496,7 +2762,7 @@
           await refreshLiveMakers();
           closeModal();
           renderAll();
-          showToast(isOnboarding ? `Welcome, @${myMaker.handle}!` : "Studio updated!");
+          showToast(isOnboarding ? `Welcome, @${myMaker.handle}!` : "Studio & avatar saved!");
         });
       });
     }
@@ -2782,16 +3048,21 @@
 
     // Webring Footer
     document.getElementById("webring-prev").addEventListener("click", () => {
-      ui.webringIndex = (ui.webringIndex - 1 + state.makers.length) % state.makers.length;
-      openMakerModal(state.makers[ui.webringIndex].id);
+      const list = getAllMakers();
+      if (!list.length) return;
+      ui.webringIndex = (ui.webringIndex - 1 + list.length) % list.length;
+      openMakerModal(list[ui.webringIndex].id);
     });
     document.getElementById("webring-next").addEventListener("click", () => {
-      ui.webringIndex = (ui.webringIndex + 1) % state.makers.length;
-      openMakerModal(state.makers[ui.webringIndex].id);
+      const list = getAllMakers();
+      if (!list.length) return;
+      ui.webringIndex = (ui.webringIndex + 1) % list.length;
+      openMakerModal(list[ui.webringIndex].id);
     });
     document.getElementById("webring-random").addEventListener("click", () => {
-      if (!state.creations.length) return;
-      const pick = getAllCreations()[Math.floor(Math.random() * getAllCreations().length)];
+      const list = getAllCreations();
+      if (!list.length) return;
+      const pick = list[Math.floor(Math.random() * list.length)];
       openCreationModal(pick.id);
     });
     document.getElementById("reset-data-btn").addEventListener("click", () => {
@@ -3087,6 +3358,13 @@
       if (target.closest("[data-pwa-jump-jam]")) {
         ui.pwaTab = "builds";
         ui.pwaBuildsFilter = "jam14";
+        renderPwaApp();
+        return;
+      }
+
+      if (target.closest("[data-pwa-jump-graveyard]")) {
+        ui.pwaTab = "builds";
+        ui.pwaBuildsFilter = "graveyard";
         renderPwaApp();
         return;
       }
