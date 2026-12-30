@@ -3112,3 +3112,218 @@ body.pwa-mode .forum-post-author {
   font-size: 9.5px;
   color: #c2c6ce;
 }
+
+/* ==========================================================================
+   Toolbox v2: Scratchpad, Shrinker, 16x16 Sprite, Vault, Devlogs, Bookmarks
+   ========================================================================== */
+
+.shout-del-btn {
+  padding: 1px 4px;
+}
+
+.bookmark-btn {
+  font-family: var(--font-meta);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.bookmark-btn.saved {
+  background: #f5ecd6;
+  border-color: #b58d33;
+  color: #5c4106;
+}
+
+/* Scratchpad */
+.scratchpad-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 720px) {
+  .scratchpad-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.scratchpad-editor {
+  width: 100%;
+  min-height: 260px;
+  font-family: var(--font-meta);
+  font-size: 11px;
+  line-height: 1.4;
+  background: #1b1d21;
+  color: #e6e9ef;
+  border: 2px solid var(--chrome-dark);
+  border-radius: 5px;
+  padding: 8px;
+  resize: vertical;
+  tab-size: 2;
+}
+
+.scratchpad-frame {
+  width: 100%;
+  min-height: 260px;
+  background: #ffffff;
+  border: 2px solid var(--chrome-dark);
+  border-radius: 5px;
+}
+
+/* Shrinker */
+.shrink-dropzone {
+  border: 2px dashed var(--border-outer);
+  border-radius: 6px;
+  background: var(--surface-panel);
+  padding: 14px;
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+.shrink-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+  font-family: var(--font-meta);
+  font-size: 10.5px;
+}
+
+.shrink-preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  margin: 0 auto 8px;
+  border: 1px solid var(--border-outer);
+  border-radius: 4px;
+  background: #1b1d21;
+}
+
+/* 16x16 Sprite & Favicon Maker */
+.sprite-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+
+.sprite-grid {
+  display: grid;
+  grid-template-columns: repeat(16, 1fr);
+  width: 256px;
+  height: 256px;
+  max-width: 100%;
+  border: 2px solid var(--chrome-dark);
+  background: #ffffff;
+  touch-action: none;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.sprite-cell {
+  border-right: 1px solid rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  cursor: crosshair;
+}
+
+.sprite-controls {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sprite-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sprite-preview-canvas {
+  image-rendering: pixelated;
+  border: 1px solid var(--border-outer);
+  background: repeating-conic-gradient(#ecebe4 0% 25%, #ffffff 0% 50%) 50% / 8px 8px;
+}
+
+/* Snippet & Prompt Vault */
+.vault-card {
+  background: var(--surface-panel);
+  border: 1px solid var(--border-outer);
+  border-radius: 5px;
+  padding: 9px 10px;
+  margin-bottom: 8px;
+}
+
+.vault-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.vault-card-title {
+  font-family: var(--font-web20);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.vault-code {
+  margin: 6px 0;
+  padding: 7px 8px;
+  background: #1b1d21;
+  color: #e6e9ef;
+  border-radius: 4px;
+  font-family: var(--font-meta);
+  font-size: 10px;
+  line-height: 1.4;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+/* Devlog / Changelog Box */
+.devlog-box {
+  background: var(--surface-panel);
+  border: 1px solid var(--border-mid);
+  border-radius: 5px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.devlog-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.devlog-item {
+  padding: 4px 0;
+  border-bottom: 1px dotted var(--border-mid);
+  font-size: 11px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.devlog-item:last-child {
+  border-bottom: none;
+}
+
+.devlog-ver {
+  font-family: var(--font-meta);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--accent-hover);
+  background: var(--accent-tint);
+  border: 1px solid #88a4cc;
+  border-radius: 3px;
+  padding: 0 4px;
+  margin-right: 4px;
+  white-space: nowrap;
+}

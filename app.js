@@ -42,6 +42,91 @@
 
   const CLUB_SETTINGS_KEY = "newdevs_club_settings_v1";
   const STATUS_MAP_KEY = "newdevs_status_map_v1";
+  const BOOKMARKS_KEY = "newdevs_bookmarks_v1";
+  const DEVLOGS_KEY = "newdevs_devlogs_v1";
+  const VAULT_KEY = "newdevs_vault_v1";
+  const DEFAULT_VAULT = [
+    {
+      id: "v_scanlines",
+      title: "CRT Scanlines Overlay",
+      cat: "CSS",
+      author: "Coby_Dev",
+      votes: 3,
+      code: ".crt::after {\n  content: \"\";\n  position: fixed;\n  inset: 0;\n  pointer-events: none;\n  background: repeating-linear-gradient(0deg, rgba(0,0,0,.06) 0 1px, transparent 1px 3px);\n}"
+    },
+    {
+      id: "v_antizoom",
+      title: "iOS Safari Anti-Zoom Fix",
+      cat: "CSS",
+      author: "Coby_Dev",
+      votes: 2,
+      code: "@media (max-width: 680px), (pointer: coarse) {\n  input, select, textarea {\n    font-size: 16px;\n    touch-action: manipulation;\n  }\n}"
+    },
+    {
+      id: "v_ls",
+      title: "Safe localStorage JSON Helper",
+      cat: "JS",
+      author: "Coby_Dev",
+      votes: 2,
+      code: "const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };\nconst save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };"
+    },
+    {
+      id: "v_beep",
+      title: "Zero-Asset Web Audio Beep",
+      cat: "JS",
+      author: "Coby_Dev",
+      votes: 4,
+      code: "function beep(freq = 440, ms = 120) {\n  const ctx = new (window.AudioContext || window.webkitAudioContext)();\n  const o = ctx.createOscillator(), g = ctx.createGain();\n  o.type = \"square\"; o.frequency.value = freq;\n  g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination);\n  o.start(); o.stop(ctx.currentTime + ms / 1000);\n}"
+    },
+    {
+      id: "v_jam_prompt",
+      title: "1-Shot Single-File Game Prompt",
+      cat: "Prompt",
+      author: "Coby_Dev",
+      votes: 3,
+      code: "Build a crisp 1-button HTML5 Canvas arcade game in ONE standalone HTML file.\nStyle: warm paper retro palette, rounded 2px borders, zero external assets.\nInclude: score, localStorage high score, instant restart, touch controls, and Web Audio beeps."
+    }
+  ];
+
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) || fallback : fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+  function saveJson(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch (_) {}
+  }
+
+  let bookmarks = loadJson(BOOKMARKS_KEY, { creations: [] });
+  if (!Array.isArray(bookmarks.creations)) bookmarks = { creations: [] };
+  let devlogsMap = loadJson(DEVLOGS_KEY, {});
+  let vaultItems = loadJson(VAULT_KEY, DEFAULT_VAULT);
+  if (!Array.isArray(vaultItems) || !vaultItems.length) vaultItems = DEFAULT_VAULT.slice();
+  let vaultCatFilter = "All";
+
+  function isCreationBookmarked(id) {
+    return bookmarks.creations.includes(id);
+  }
+  function toggleCreationBookmark(id) {
+    if (!id) return false;
+    if (isCreationBookmarked(id)) {
+      bookmarks.creations = bookmarks.creations.filter((x) => x !== id);
+      saveJson(BOOKMARKS_KEY, bookmarks);
+      return false;
+    }
+    bookmarks.creations.unshift(id);
+    saveJson(BOOKMARKS_KEY, bookmarks);
+    return true;
+  }
+  function renderBookmarkBtn(id) {
+    const saved = isCreationBookmarked(id);
+    return `<button type="button" class="bevel-btn bevel-btn-sm bookmark-btn ${saved ? "saved" : ""}" data-toggle-bookmark="${esc(id)}">${saved ? "[Saved]" : "[Save]"}</button>`;
+  }
   const DEFAULT_CLUB_SETTINGS = {
     bulletin: {
       title: "CLUB BULLETIN",
@@ -578,7 +663,7 @@
           <button type="button" class="shout-author" data-open-maker="${esc(s.makerId || s.author)}">${esc(s.author)}</button>
           <span>
             <span class="shout-time">${esc(s.time)}</span>
-            ${canDeleteShout(s) ? `<button type="button" class="shout-del-btn" data-delete-shout="${esc(s.id)}" title="Delete shout">[x]</button>` : ""}
+            ${canDeleteShout(s) ? `<button type="button" class="shout-del-btn" data-delete-shout="${esc(s.id)}" title="Delete shout">[Del]</button>` : ""}
           </span>
         </div>
         <div>${renderShoutBody(s.text)}</div>
@@ -1596,6 +1681,7 @@
           <p style="margin:0 0 10px;font-size:12px;">${esc(c.spark)}</p>
           <div class="tag-row" style="gap:6px;">
             ${renderCreationUpvoteBtn(c)}
+            ${renderBookmarkBtn(c.id)}
             ${c.demoUrl ? `<a class="bevel-btn bevel-btn-primary demo-link-btn" href="${esc(c.demoUrl)}" target="_blank" rel="noopener noreferrer">Open Live Demo &#8599;</a>` : ""}
             <button type="button" class="bevel-btn ${c.demoUrl ? "" : "bevel-btn-primary"}" data-remix-creation="${esc(c.id)}">${isGraveyard(c) ? "Revive This Idea" : "Remix This Build"}</button>
             <button type="button" class="bevel-btn" data-open-maker="${esc(maker.id)}">Visit ${esc(maker.handle)}'s Studio</button>
@@ -1614,6 +1700,20 @@
           <div class="kv-label">Happy Accident:</div><div>${esc(c.howVibed.happyAccident || "—")}</div>
           <div class="kv-label">Input Wanted:</div><div>${esc(c.howVibed.lookingFor || "Just vibes")}</div>
         </div>
+      </div>
+
+      <div class="devlog-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <strong style="font-family:var(--font-meta);font-size:10.5px;">CHANGELOG / DEVLOG (${(devlogsMap[c.id] || []).length})</strong>
+        </div>
+        ${(devlogsMap[c.id] || []).length
+          ? `<ul class="devlog-list">${(devlogsMap[c.id] || []).map((dv, idx) => `<li class="devlog-item"><span><span class="devlog-ver">${esc(dv.ver)}</span>${esc(dv.note)} <span class="mono" style="font-size:9px;color:var(--ink-muted);">&middot; ${esc(dv.date)}</span></span>${canEditCreation(c) ? `<button type="button" class="shout-del-btn" data-del-devlog="${idx}" data-devlog-creation="${esc(c.id)}">[Del]</button>` : ""}</li>`).join("")}</ul>`
+          : `<div style="font-size:10.5px;color:var(--ink-muted);margin-top:3px;">No updates posted yet.</div>`}
+        ${canEditCreation(c) ? `<form id="devlog-form" style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap;">
+          <input type="text" id="dv-ver" class="bevel-input" maxlength="16" placeholder="v0.2" style="width:72px;padding:4px 6px;font-size:11px;" required>
+          <input type="text" id="dv-note" class="bevel-input" maxlength="160" placeholder="What changed in this update?" style="flex:1;min-width:140px;padding:4px 6px;font-size:11px;" required>
+          <button type="submit" class="bevel-btn bevel-btn-sm bevel-btn-primary">+ Log</button>
+        </form>` : ""}
       </div>
 
       <div class="reaction-bar">
@@ -1643,7 +1743,7 @@
                 <div class="forum-post-body">
                   <div class="forum-post-meta" style="display:flex;justify-content:space-between;align-items:center;">
                     <span>posted ${esc(cm.time)}</span>
-                    ${canDeleteComment(cm) ? `<button type="button" class="shout-del-btn" data-delete-comment="${esc(cm.id)}" data-parent-creation="${esc(c.id)}">[x]</button>` : ""}
+                    ${canDeleteComment(cm) ? `<button type="button" class="shout-del-btn" data-delete-comment="${esc(cm.id)}" data-parent-creation="${esc(c.id)}" title="Delete reply">[Del]</button>` : ""}
                   </div>
                   <p class="forum-post-text">${esc(cm.text)}</p>
                 </div>
@@ -1714,6 +1814,28 @@
         openCreationModal(c.id);
         showToast("Reply posted!");
       });
+
+      const dvForm = root.querySelector("#devlog-form");
+      if (dvForm) {
+        dvForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const ver = dvForm.querySelector("#dv-ver").value.trim() || "v0.2";
+          const note = dvForm.querySelector("#dv-note").value.trim();
+          if (!note) return;
+          if (!Array.isArray(devlogsMap[c.id])) devlogsMap[c.id] = [];
+          devlogsMap[c.id].unshift({
+            ver,
+            note,
+            date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" })
+          });
+          saveJson(DEVLOGS_KEY, devlogsMap);
+          if (isLiveBackend && authUser && isAdminUser() && BACKEND.saveClubSetting) {
+            await BACKEND.saveClubSetting("devlogs", devlogsMap, authUser.id);
+          }
+          openCreationModal(c.id);
+          showToast("Devlog update added!");
+        });
+      }
     });
   }
 
@@ -1754,7 +1876,7 @@
           <div class="forum-post-body">
             <div class="forum-post-meta" style="display:flex;justify-content:space-between;align-items:center;">
               <span>#${idx + 1} &middot; posted ${esc(p.time)}</span>
-              ${canDelPost && idx > 0 ? `<button type="button" class="shout-del-btn" data-delete-thread-post="${esc(p.id)}" data-parent-thread="${esc(t.id)}">[x]</button>` : ""}
+              ${canDelPost && idx > 0 ? `<button type="button" class="shout-del-btn" data-delete-thread-post="${esc(p.id)}" data-parent-thread="${esc(t.id)}" title="Delete reply">[Del]</button>` : ""}
             </div>
             <p class="forum-post-text">${esc(p.text)}</p>
           </div>
@@ -1856,6 +1978,16 @@
           : `<div class="empty-state" style="padding:10px;">No creations posted yet.</div>`
       }
 
+      ${authUser && m.id === authUser.id ? (() => {
+        const savedBuilds = bookmarks.creations.map((id) => getCreation(id)).filter(Boolean);
+        return `<h4 class="sub-heading">Saved Shelf (${savedBuilds.length})</h4>
+          ${savedBuilds.length
+            ? `<div class="forum-table-wrap"><table class="forum-table"><tbody>
+                ${savedBuilds.map((b) => `<tr><td><button type="button" class="thread-title-btn" data-open-creation="${esc(b.id)}">${esc(b.title)}</button></td><td class="mono" style="white-space:nowrap;">${renderBookmarkBtn(b.id)}</td></tr>`).join("")}
+              </tbody></table></div>`
+            : `<div class="empty-state" style="padding:10px;">Tap <strong>[Save]</strong> on any build to collect it here.</div>`}`;
+      })() : ""}
+
       <h4 class="sub-heading">Guestbook / Shoutouts (${gb.length})</h4>
       <div style="background:#ffffff;border:1px solid var(--border-mid);padding:6px 9px;margin-bottom:8px;">
         ${
@@ -1869,7 +2001,7 @@
                   <span class="mono" style="font-size:10px;color:var(--ink-muted);"> (${esc(g.time)})</span>:
                   ${esc(g.text)}
                 </span>
-                ${g.isReal && authUser && (g.authorMakerId === authUser.id || m.id === authUser.id || isAdminUser()) ? `<button type="button" class="shout-del-btn" data-delete-guestbook="${esc(g.id)}" data-target-maker="${esc(m.id)}">[x]</button>` : ""}
+                ${g.isReal && authUser && (g.authorMakerId === authUser.id || m.id === authUser.id || isAdminUser()) ? `<button type="button" class="shout-del-btn" data-delete-guestbook="${esc(g.id)}" data-target-maker="${esc(m.id)}" title="Delete note">[Del]</button>` : ""}
               </div>`
                 )
                 .join("")
@@ -2555,6 +2687,22 @@
             <span class="mono" style="font-size:9px;color:var(--ink-muted);">OFFLINE READY</span>
           </div>
           <div class="pwa-tools-grid">
+            <button type="button" class="pwa-tool-tile" data-open-tool="scratchpad">
+              <strong>HTML Scratchpad</strong>
+              <span>Live 1-file sandbox</span>
+            </button>
+            <button type="button" class="pwa-tool-tile" data-open-tool="shrinker">
+              <strong>Image Shrinker</strong>
+              <span>Resize &amp; compress</span>
+            </button>
+            <button type="button" class="pwa-tool-tile" data-open-tool="sprite">
+              <strong>16&times;16 Sprite</strong>
+              <span>PNG, SVG &amp; favicon</span>
+            </button>
+            <button type="button" class="pwa-tool-tile" data-open-tool="vault">
+              <strong>Snippet Vault</strong>
+              <span>Prompts &amp; recipes</span>
+            </button>
             <button type="button" class="pwa-tool-tile" data-open-tool="btn88">
               <strong>88&times;31 Button</strong>
               <span>Badge PNG + HTML</span>
@@ -3470,11 +3618,35 @@
   /* ---------- Maker Toolbox (4 Real Offline-Ready Tools) ---------- */
 
   const TOOL_TABS = [
+    { id: "scratchpad", label: "Scratchpad" },
+    { id: "shrinker", label: "Image Shrinker" },
+    { id: "sprite", label: "16\u00D716 Sprite" },
+    { id: "vault", label: "Snippet Vault" },
     { id: "btn88", label: "88\u00D731 Button" },
     { id: "prompt", label: "Prompt Builder" },
     { id: "contrast", label: "Palette & WCAG" },
     { id: "bevel", label: "Bevel & Starter" }
   ];
+
+  const DEFAULT_SCRATCHPAD = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; font-family: monospace; background: #f9f8f4; color: #1b1d21; display: grid; place-items: center; min-height: 100vh; }
+  .box { border: 2px solid #2b2e34; border-radius: 8px; padding: 18px 24px; background: #ecebe4; box-shadow: 3px 3px 0 #2b2e34; text-align: center; }
+  button { margin-top: 10px; padding: 6px 14px; font-weight: 700; border: 2px solid #2b2e34; border-radius: 5px; background: #1d4b8f; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <h3>NewDevs Scratchpad</h3>
+    <p>Edit code on the left and hit Run!</p>
+    <button onclick="this.textContent='Clicks: '+(++n)">Clicks: 0</button>
+  </div>
+  <script>let n = 0;</script>
+</body>
+</html>`;
 
   function renderToolsView(activeId) {
     const tool = activeId || ui.toolTab || "btn88";
@@ -3483,7 +3655,138 @@
     ).join("")}</div>`;
 
     let cardHtml = "";
-    if (tool === "btn88") {
+    if (tool === "scratchpad") {
+      cardHtml = `
+        <div class="tool-card" data-tool-panel="scratchpad">
+          <h3>1-File HTML/CSS/JS Scratchpad</h3>
+          <p class="tool-sub">Prototype a tiny toy or Jam utility right here. Live sandboxed preview, zero build step.</p>
+          <div class="tool-preset-row">
+            <button type="button" class="bevel-btn bevel-btn-primary bevel-btn-sm" id="t-sp-run">Run &#9654;</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" id="t-sp-reset">Reset Starter</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" id="t-sp-download">Download .html</button>
+            <button type="button" class="bevel-btn bevel-btn-sm" id="t-sp-copy">Copy Code</button>
+          </div>
+          <div class="scratchpad-grid">
+            <textarea id="t-sp-code" class="scratchpad-editor" spellcheck="false">${esc(localStorage.getItem("newdevs_scratchpad_v1") || DEFAULT_SCRATCHPAD)}</textarea>
+            <iframe id="t-sp-preview" class="scratchpad-frame" title="Scratchpad live preview" sandbox="allow-scripts"></iframe>
+          </div>
+        </div>`;
+    } else if (tool === "shrinker") {
+      cardHtml = `
+        <div class="tool-card" data-tool-panel="shrinker">
+          <h3>In-Browser Image / Screenshot Shrinker</h3>
+          <p class="tool-sub">Resize and compress screenshots or frame grabs right in your browser (zero uploads) so they stay well under NewDevs' 5 MB limit.</p>
+          <div class="shrink-dropzone">
+            <input type="file" id="t-sh-file" accept="image/png,image/jpeg,image/webp,image/gif" class="file-input-compact">
+            <div class="mono" style="font-size:10px;color:var(--ink-secondary);margin-top:4px;">Pick a PNG, JPG, WebP, or GIF frame (exports crisp compressed WebP/PNG).</div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label for="t-sh-maxw">Max Width: <span id="t-sh-maxw-val">640px</span></label>
+              <input type="range" id="t-sh-maxw" min="240" max="1280" step="80" value="640">
+            </div>
+            <div class="form-row">
+              <label for="t-sh-qual">Quality: <span id="t-sh-qual-val">82%</span></label>
+              <input type="range" id="t-sh-qual" min="30" max="100" step="2" value="82">
+            </div>
+          </div>
+          <div class="form-row">
+            <label for="t-sh-fmt">Output Format</label>
+            <select id="t-sh-fmt" class="bevel-select">
+              <option value="image/webp">WebP (smallest, great for web previews)</option>
+              <option value="image/jpeg">JPEG (tiny photo/3D screenshots)</option>
+              <option value="image/png">PNG (crisp pixel art)</option>
+            </select>
+          </div>
+          <div id="t-sh-out-area" style="display:none;text-align:center;">
+            <img id="t-sh-preview" class="shrink-preview-img" alt="Compressed preview">
+            <div class="shrink-stats" id="t-sh-stats" style="justify-content:center;"></div>
+            <button type="button" class="bevel-btn bevel-btn-primary" id="t-sh-download">Download Compressed Image</button>
+          </div>
+        </div>`;
+    } else if (tool === "sprite") {
+      cardHtml = `
+        <div class="tool-card" data-tool-panel="sprite">
+          <h3>16&times;16 Pixel Sprite &amp; Favicon Maker</h3>
+          <p class="tool-sub">Draw retro icons, game sprites, or favicons. Tap/drag to paint and export PNG, SVG, or a favicon HTML tag.</p>
+          <div class="sprite-wrap">
+            <div class="sprite-grid" id="t-spr-grid" aria-label="16x16 sprite canvas"></div>
+            <div class="sprite-controls">
+              <div class="sprite-preview-row">
+                <canvas id="t-spr-p16" class="sprite-preview-canvas" width="16" height="16" style="width:16px;height:16px;"></canvas>
+                <canvas id="t-spr-p32" class="sprite-preview-canvas" width="16" height="16" style="width:32px;height:32px;"></canvas>
+                <canvas id="t-spr-p64" class="sprite-preview-canvas" width="16" height="16" style="width:64px;height:64px;"></canvas>
+                <button type="button" class="bevel-btn bevel-btn-sm active" id="t-spr-mirror">Mirror: ON</button>
+              </div>
+              <div class="color-swatch-row" id="t-spr-palette">
+                ${["#1b1d21", "#1d4b8f", "#3b5e43", "#a83232", "#d89a2b", "#4c3a75", "#2f6f73", "#f9f8f4"].map(
+                  (hex, idx) => `<button type="button" class="color-swatch-btn ${idx === 1 ? "active" : ""}" data-spr-color="${hex}" style="background:${hex};" title="${hex}"></button>`
+                ).join("")}
+                <button type="button" class="bevel-btn bevel-btn-sm" data-spr-color="erase">Erase</button>
+              </div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button type="button" class="bevel-btn bevel-btn-sm" id="t-spr-rand">Random</button>
+                <button type="button" class="bevel-btn bevel-btn-sm" id="t-spr-clear">Clear</button>
+              </div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button type="button" class="bevel-btn bevel-btn-primary bevel-btn-sm" id="t-spr-png">Export PNG</button>
+                <button type="button" class="bevel-btn bevel-btn-sm" id="t-spr-svg">Copy SVG</button>
+                <button type="button" class="bevel-btn bevel-btn-sm" id="t-spr-fav">Copy Favicon Tag</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    } else if (tool === "vault") {
+      const cats = ["All", "CSS", "JS", "Prompt", "Other"];
+      const filtered = vaultItems
+        .filter((v) => vaultCatFilter === "All" || v.cat === vaultCatFilter)
+        .slice()
+        .sort((a, b) => (b.votes || 0) - (a.votes || 0));
+      cardHtml = `
+        <div class="tool-card" data-tool-panel="vault">
+          <h3>Snippet &amp; Prompt Vault</h3>
+          <p class="tool-sub">Reusable 1-liners, retro CSS recipes, and vibe-coding prompts. 1-click Copy or add your own!</p>
+          <div class="tool-preset-row">
+            ${cats.map((ct) => `<button type="button" class="bevel-btn bevel-btn-sm ${vaultCatFilter === ct ? "active" : ""}" data-vault-cat="${ct}">${ct}</button>`).join("")}
+          </div>
+          ${filtered.map((v) => `
+            <div class="vault-card">
+              <div class="vault-card-head">
+                <div>
+                  <div class="vault-card-title">${esc(v.title)} <span class="tag-bracket">${esc(v.cat)}</span></div>
+                  <div class="mono" style="font-size:9.5px;color:var(--ink-muted);">by @${esc(v.author || "maker")}</div>
+                </div>
+                <div style="display:flex;gap:4px;flex-shrink:0;">
+                  <button type="button" class="bevel-btn bevel-btn-sm" data-vault-vote="${esc(v.id)}">&#9650; ${v.votes || 0}</button>
+                  <button type="button" class="bevel-btn bevel-btn-primary bevel-btn-sm" data-vault-copy="${esc(v.id)}">Copy</button>
+                </div>
+              </div>
+              <pre class="vault-code">${esc(v.code)}</pre>
+            </div>`).join("")}
+          <form id="t-vault-form" class="reply-form-box" style="margin-top:10px;">
+            <strong style="display:block;font-size:11.5px;margin-bottom:6px;">+ Add Snippet or Prompt</strong>
+            <div class="form-grid-2">
+              <div class="form-row">
+                <label for="tv-title">Title</label>
+                <input type="text" id="tv-title" class="bevel-input" maxlength="60" placeholder="e.g. Pixel border helper" required>
+              </div>
+              <div class="form-row">
+                <label for="tv-cat">Category</label>
+                <select id="tv-cat" class="bevel-select">
+                  <option>CSS</option><option>JS</option><option>Prompt</option><option>Other</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row">
+              <label for="tv-code">Snippet / Prompt</label>
+              <textarea id="tv-code" class="bevel-textarea" maxlength="1200" placeholder="Paste your snippet or prompt..." required></textarea>
+            </div>
+            <div style="text-align:right;">
+              <button type="submit" class="bevel-btn bevel-btn-primary bevel-btn-sm">Save to Vault</button>
+            </div>
+          </form>
+        </div>`;
+    } else if (tool === "btn88") {
       cardHtml = `
         <div class="tool-card" data-tool-panel="btn88">
           <h3>88&times;31 Club Button Generator</h3>
@@ -3650,7 +3953,7 @@
       <div class="section-bar">
         <div>
           <h2 class="section-title">Maker Toolbox</h2>
-          <div class="section-sub">4 tiny, zero-dependency utilities built for vibe coders &amp; Jam weekends</div>
+          <div class="section-sub">8 tiny, zero-dependency utilities built for vibe coders &amp; Jam weekends</div>
         </div>
       </div>
       ${tabsHtml}
@@ -3917,6 +4220,268 @@
         copyToClipboard(starter, "1-file HTML starter copied!");
       });
       updateBev();
+    }
+
+    // 1-File HTML/CSS/JS Scratchpad
+    const spCode = container.querySelector("#t-sp-code");
+    if (spCode) {
+      const spFrame = container.querySelector("#t-sp-preview");
+      function runScratchpad() {
+        localStorage.setItem("newdevs_scratchpad_v1", spCode.value);
+        spFrame.srcdoc = spCode.value;
+      }
+      container.querySelector("#t-sp-run").addEventListener("click", runScratchpad);
+      container.querySelector("#t-sp-reset").addEventListener("click", () => {
+        spCode.value = DEFAULT_SCRATCHPAD;
+        runScratchpad();
+      });
+      container.querySelector("#t-sp-copy").addEventListener("click", () => copyToClipboard(spCode.value, "Scratchpad code copied!"));
+      container.querySelector("#t-sp-download").addEventListener("click", () => {
+        const blob = new Blob([spCode.value], { type: "text/html" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "newdevs-scratchpad.html";
+        a.click();
+        showToast("Downloaded newdevs-scratchpad.html!");
+      });
+      runScratchpad();
+    }
+
+    // In-Browser Image Shrinker
+    const shFile = container.querySelector("#t-sh-file");
+    if (shFile) {
+      const maxWEl = container.querySelector("#t-sh-maxw");
+      const qualEl = container.querySelector("#t-sh-qual");
+      const fmtEl = container.querySelector("#t-sh-fmt");
+      const maxWVal = container.querySelector("#t-sh-maxw-val");
+      const qualVal = container.querySelector("#t-sh-qual-val");
+      const outArea = container.querySelector("#t-sh-out-area");
+      const prevImg = container.querySelector("#t-sh-preview");
+      const statsEl = container.querySelector("#t-sh-stats");
+      const dlBtn = container.querySelector("#t-sh-download");
+      let loadedImg = null;
+      let origBytes = 0;
+      let lastBlob = null;
+
+      function fmtKb(b) {
+        return b >= 1024 * 1024 ? (b / (1024 * 1024)).toFixed(2) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+      }
+
+      function processImage() {
+        const maxW = Number(maxWEl.value);
+        const qual = Number(qualEl.value) / 100;
+        const fmt = fmtEl.value;
+        maxWVal.textContent = maxW + "px";
+        qualVal.textContent = qualEl.value + "%";
+        if (!loadedImg) return;
+        const scale = Math.min(1, maxW / loadedImg.width);
+        const w = Math.max(1, Math.round(loadedImg.width * scale));
+        const h = Math.max(1, Math.round(loadedImg.height * scale));
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        c.getContext("2d").drawImage(loadedImg, 0, 0, w, h);
+        c.toBlob((blob) => {
+          if (!blob) return;
+          lastBlob = blob;
+          if (prevImg.dataset.url) URL.revokeObjectURL(prevImg.dataset.url);
+          const u = URL.createObjectURL(blob);
+          prevImg.dataset.url = u;
+          prevImg.src = u;
+          outArea.style.display = "block";
+          const savedPct = origBytes ? Math.max(0, Math.round((1 - blob.size / origBytes) * 100)) : 0;
+          statsEl.innerHTML = `<span class="auto-badge">[${loadedImg.width}&times;${loadedImg.height} &rarr; ${w}&times;${h}]</span><span class="auto-badge badge-accent">[${fmtKb(origBytes)} &rarr; ${fmtKb(blob.size)}]</span><span class="auto-badge badge-gold">[-${savedPct}%]</span>`;
+        }, fmt, qual);
+      }
+
+      shFile.addEventListener("change", () => {
+        const f = shFile.files && shFile.files[0];
+        if (!f) return;
+        origBytes = f.size;
+        const img = new Image();
+        img.onload = () => {
+          loadedImg = img;
+          processImage();
+        };
+        img.src = URL.createObjectURL(f);
+      });
+      [maxWEl, qualEl, fmtEl].forEach((el) => el.addEventListener("input", processImage));
+      dlBtn.addEventListener("click", () => {
+        if (!lastBlob) return;
+        const ext = fmtEl.value === "image/png" ? "png" : fmtEl.value === "image/jpeg" ? "jpg" : "webp";
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(lastBlob);
+        a.download = `newdevs-preview.${ext}`;
+        a.click();
+        showToast("Compressed image downloaded!");
+      });
+    }
+
+    // 16x16 Pixel Sprite & Favicon Maker
+    const sprGrid = container.querySelector("#t-spr-grid");
+    if (sprGrid) {
+      let sprPixels = loadJson("newdevs_sprite16_v1", Array(256).fill(null));
+      if (!Array.isArray(sprPixels) || sprPixels.length !== 256) sprPixels = Array(256).fill(null);
+      let sprColor = "#1d4b8f";
+      let sprMirror = true;
+      let sprPainting = false;
+      const p16 = container.querySelector("#t-spr-p16");
+      const p32 = container.querySelector("#t-spr-p32");
+      const p64 = container.querySelector("#t-spr-p64");
+
+      sprGrid.innerHTML = sprPixels
+        .map((c, i) => `<div class="sprite-cell" data-spx="${i}" style="background:${c || "transparent"};"></div>`)
+        .join("");
+
+      function drawSpritePreviews() {
+        [p16, p32, p64].forEach((cv) => {
+          const ctx = cv.getContext("2d");
+          ctx.clearRect(0, 0, 16, 16);
+          for (let i = 0; i < 256; i++) {
+            const col = sprPixels[i];
+            if (!col) continue;
+            ctx.fillStyle = col;
+            ctx.fillRect(i % 16, Math.floor(i / 16), 1, 1);
+          }
+        });
+        saveJson("newdevs_sprite16_v1", sprPixels);
+      }
+
+      function paintSprCell(idx) {
+        if (idx < 0 || idx >= 256) return;
+        const val = sprColor === "erase" ? null : sprColor;
+        sprPixels[idx] = val;
+        const c1 = sprGrid.querySelector(`[data-spx="${idx}"]`);
+        if (c1) c1.style.background = val || "transparent";
+        if (sprMirror) {
+          const r = Math.floor(idx / 16);
+          const col = idx % 16;
+          const mIdx = r * 16 + (15 - col);
+          sprPixels[mIdx] = val;
+          const c2 = sprGrid.querySelector(`[data-spx="${mIdx}"]`);
+          if (c2) c2.style.background = val || "transparent";
+        }
+        drawSpritePreviews();
+      }
+
+      function sprIdxFromEvent(e) {
+        const el = document.elementFromPoint(e.clientX, e.clientY);
+        if (!el || !el.classList.contains("sprite-cell")) return -1;
+        return Number(el.getAttribute("data-spx"));
+      }
+
+      sprGrid.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        sprPainting = true;
+        paintSprCell(sprIdxFromEvent(e));
+      });
+      sprGrid.addEventListener("pointermove", (e) => {
+        if (!sprPainting) return;
+        e.preventDefault();
+        paintSprCell(sprIdxFromEvent(e));
+      });
+      window.addEventListener("pointerup", () => { sprPainting = false; });
+
+      container.querySelectorAll("[data-spr-color]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          sprColor = btn.getAttribute("data-spr-color");
+          container.querySelectorAll("[data-spr-color]").forEach((b) => b.classList.toggle("active", b === btn));
+        });
+      });
+      const mirBtn = container.querySelector("#t-spr-mirror");
+      mirBtn.addEventListener("click", () => {
+        sprMirror = !sprMirror;
+        mirBtn.textContent = `Mirror: ${sprMirror ? "ON" : "OFF"}`;
+        mirBtn.classList.toggle("active", sprMirror);
+      });
+      container.querySelector("#t-spr-clear").addEventListener("click", () => {
+        sprPixels = Array(256).fill(null);
+        sprGrid.querySelectorAll(".sprite-cell").forEach((c) => (c.style.background = "transparent"));
+        drawSpritePreviews();
+      });
+      container.querySelector("#t-spr-rand").addEventListener("click", () => {
+        const pal = ["#1b1d21", "#1d4b8f", "#3b5e43", "#a83232", "#d89a2b", "#4c3a75"];
+        const fg = pal[Math.floor(Math.random() * pal.length)];
+        sprPixels = Array(256).fill(null);
+        for (let r = 2; r < 14; r++) {
+          for (let col = 2; col < 8; col++) {
+            const v = Math.random() > 0.5 ? (Math.random() > 0.8 ? "#d89a2b" : fg) : null;
+            sprPixels[r * 16 + col] = v;
+            sprPixels[r * 16 + (15 - col)] = v;
+          }
+        }
+        sprGrid.querySelectorAll(".sprite-cell").forEach((c, i) => (c.style.background = sprPixels[i] || "transparent"));
+        drawSpritePreviews();
+      });
+      container.querySelector("#t-spr-png").addEventListener("click", () => {
+        const a = document.createElement("a");
+        a.download = "newdevs-sprite-16x16.png";
+        a.href = p16.toDataURL("image/png");
+        a.click();
+        showToast("16x16 PNG downloaded!");
+      });
+      container.querySelector("#t-spr-svg").addEventListener("click", () => {
+        const rects = [];
+        for (let i = 0; i < 256; i++) {
+          if (sprPixels[i]) rects.push(`<rect x="${i % 16}" y="${Math.floor(i / 16)}" width="1" height="1" fill="${sprPixels[i]}"/>`);
+        }
+        copyToClipboard(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">${rects.join("")}</svg>`, "SVG copied!");
+      });
+      container.querySelector("#t-spr-fav").addEventListener("click", () => {
+        copyToClipboard(`<link rel="icon" type="image/png" href="${p16.toDataURL("image/png")}">`, "Favicon tag copied!");
+      });
+      drawSpritePreviews();
+    }
+
+    // Snippet & Prompt Vault
+    const vForm = container.querySelector("#t-vault-form");
+    if (vForm) {
+      container.querySelectorAll("[data-vault-cat]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          vaultCatFilter = btn.getAttribute("data-vault-cat");
+          if (isModal) openToolModal("vault");
+          else renderMainView();
+        });
+      });
+      container.querySelectorAll("[data-vault-copy]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = vaultItems.find((x) => x.id === btn.getAttribute("data-vault-copy"));
+          if (item) copyToClipboard(item.code, `Copied "${item.title}"!`);
+        });
+      });
+      container.querySelectorAll("[data-vault-vote]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const item = vaultItems.find((x) => x.id === btn.getAttribute("data-vault-vote"));
+          if (item) {
+            item.votes = (item.votes || 0) + 1;
+            saveJson(VAULT_KEY, vaultItems);
+            if (isModal) openToolModal("vault");
+            else renderMainView();
+          }
+        });
+      });
+      vForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const title = vForm.querySelector("#tv-title").value.trim();
+        const cat = vForm.querySelector("#tv-cat").value;
+        const code = vForm.querySelector("#tv-code").value.trim();
+        if (!title || !code) return;
+        vaultItems.unshift({
+          id: "v_" + Date.now(),
+          title,
+          cat,
+          code,
+          author: state.activeHandle || "maker",
+          votes: 1
+        });
+        saveJson(VAULT_KEY, vaultItems);
+        if (isLiveBackend && authUser && isAdminUser() && BACKEND.saveClubSetting) {
+          await BACKEND.saveClubSetting("vault", vaultItems, authUser.id);
+        }
+        showToast("Saved to Snippet Vault!");
+        if (isModal) openToolModal("vault");
+        else renderMainView();
+      });
     }
 
     if (isModal) {
@@ -4345,6 +4910,29 @@
       if (toolTabBtn && !target.closest("#modal-root")) {
         ui.toolTab = toolTabBtn.getAttribute("data-tool-tab");
         renderMainView();
+        return;
+      }
+
+      const bmBtn = target.closest("[data-toggle-bookmark]");
+      if (bmBtn) {
+        const cid = bmBtn.getAttribute("data-toggle-bookmark");
+        const saved = toggleCreationBookmark(cid);
+        bmBtn.textContent = saved ? "[Saved]" : "[Save]";
+        bmBtn.classList.toggle("saved", saved);
+        showToast(saved ? "Saved to your Studio Shelf!" : "Removed from Saved Shelf.");
+        return;
+      }
+
+      const delDvBtn = target.closest("[data-del-devlog]");
+      if (delDvBtn) {
+        const cid = delDvBtn.getAttribute("data-devlog-creation");
+        const idx = Number(delDvBtn.getAttribute("data-del-devlog"));
+        if (Array.isArray(devlogsMap[cid])) {
+          devlogsMap[cid].splice(idx, 1);
+          saveJson(DEVLOGS_KEY, devlogsMap);
+          openCreationModal(cid);
+          showToast("Devlog entry deleted.");
+        }
         return;
       }
 
