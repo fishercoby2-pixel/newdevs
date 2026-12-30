@@ -48,6 +48,9 @@
   let authUser = null;
   let myMaker = null;
   let liveMakers = [];
+  let liveShouts = [];
+  let livePresence = { onlineMakerIds: new Set(), guestCount: 0, totalOnline: 0 };
+  const presenceTabKey = "tab_" + Math.random().toString(36).slice(2, 10);
   let dbStatus = isLiveBackend ? { ok: null, mode: "live", detail: "Checking..." } : { ok: false, mode: "demo", detail: "Local Demo" };
   let onboardingPromptShown = false;
 
@@ -101,12 +104,99 @@
 
   function getAllMakers() {
     if (!isLiveBackend || !liveMakers.length) return state.makers;
-    const realIds = new Set(liveMakers.map((m) => m.id));
-    const realHandles = new Set(liveMakers.map((m) => String(m.handle).toLowerCase()));
+    const syncedReal = liveMakers.map((m) => ({
+      ...m,
+      online: livePresence.onlineMakerIds.has(m.id) || Boolean(authUser && m.id === authUser.id)
+    }));
+    const realIds = new Set(syncedReal.map((m) => m.id));
+    const realHandles = new Set(syncedReal.map((m) => String(m.handle).toLowerCase()));
     const demoFallback = state.makers.filter(
       (m) => !realIds.has(m.id) && !realHandles.has(String(m.handle).toLowerCase())
     );
-    return [...liveMakers, ...demoFallback];
+    return [...syncedReal, ...demoFallback];
+  }
+
+  function getActiveShouts() {
+    return isLiveBackend ? liveShouts : state.shouts;
+  }
+
+  function getOnlineMakers() {
+    if (!isLiveBackend) return state.makers.filter((m) => m.online);
+    const ids = livePresence.onlineMakerIds;
+    return liveMakers
+      .filter((m) => ids.has(m.id) || (authUser && m.id === authUser.id && myMaker))
+      .map((m) => ({ ...m, online: true }));
+  }
+
+  function formatOnlineSummary() {
+    if (!isLiveBackend) {
+      const c = state.makers.filter((m) => m.online).length;
+      return plural(c, "maker online", "makers online");
+    }
+    const onlineMembers = getOnlineMakers().length;
+    const guests = Math.max(0, livePresence.guestCount || 0);
+    if (onlineMembers > 0 && guests > 0) {
+      return `${plural(onlineMembers, "maker", "makers")} + ${plural(guests, "guest", "guests")}`;
+    }
+    if (onlineMembers > 0) return plural(onlineMembers, "maker online", "makers online");
+    if (guests > 0) return plural(guests, "guest online", "guests online");
+    return "0 online";
+  }
+
+  function canDeleteShout(s) {
+    if (!isLiveBackend || !s || !s.isReal || !authUser) return false;
+    return s.makerId === authUser.id || Boolean(myMaker && myMaker.isAdmin);
+  }
+
+  function renderShoutItemsHtml(list) {
+    if (!list.length) {
+      return `<div class="shout-empty-note">${isLiveBackend ? "Lobby Shoutbox is live — be the first to say hello!" : "No shouts yet."}</div>`;
+    }
+    return list
+      .map(
+        (s) => `
+      <div class="shout-item">
+        <div class="shout-meta">
+          <button type="button" class="shout-author" data-open-maker="${esc(s.makerId || s.author)}">${esc(s.author)}</button>
+          <span>
+            <span class="shout-time">${esc(s.time)}</span>
+            ${canDeleteShout(s) ? `<button type="button" class="shout-del-btn" data-delete-shout="${esc(s.id)}" title="Delete shout">[x]</button>` : ""}
+          </span>
+        </div>
+        <div>${esc(s.text)}</div>
+      </div>`
+      )
+      .join("");
+  }
+
+  function buildPresencePayload() {
+    if (authUser && myMaker) {
+      return {
+        key: presenceTabKey,
+        makerId: myMaker.id,
+        handle: myMaker.handle,
+        openTo: myMaker.openTo,
+        isGuest: false
+      };
+    }
+    return {
+      key: presenceTabKey,
+      makerId: null,
+      handle: "Guest",
+      openTo: "browsing",
+      isGuest: true
+    };
+  }
+
+  function appendLiveShout(shout) {
+    if (!shout || !shout.id) return;
+    if (liveShouts.some((x) => x.id === shout.id)) return;
+    liveShouts.push(shout);
+    if (liveShouts.length > 60) liveShouts.shift();
+  }
+
+  function removeLiveShout(shoutId) {
+    liveShouts = liveShouts.filter((x) => x.id !== shoutId);
   }
 
   function randomAvatarPattern() {
@@ -421,13 +511,17 @@
   }
 
   function renderChrome() {
-    const allMakers = getAllMakers();
-    const onlineCount = allMakers.filter((m) => m.online).length;
+    const onlineMakers = getOnlineMakers();
+    const onlineTotal = isLiveBackend
+      ? Math.max(onlineMakers.length + livePresence.guestCount, onlineMakers.length)
+      : onlineMakers.length;
+    const activeShouts = getActiveShouts();
+
     renderAuthControls();
-    document.getElementById("stat-online").textContent = `${onlineCount} makers online`;
+    document.getElementById("stat-online").textContent = formatOnlineSummary();
     document.getElementById("stat-creations").textContent = `${state.creations.length} creations`;
     document.getElementById("stat-threads").textContent = `${state.threads.length} threads`;
-    document.getElementById("sidebar-online-count").textContent = `[${onlineCount}]`;
+    document.getElementById("sidebar-online-count").textContent = `[${onlineTotal}]`;
 
     // Active tab highlight
     document.querySelectorAll(".folder-tab").forEach((btn) => {
@@ -436,35 +530,39 @@
 
     // Online makers sidebar
     const onlineEl = document.getElementById("sidebar-online");
-    const onlineMakers = allMakers.filter((m) => m.online);
-    onlineEl.innerHTML = `<ul class="online-list">${onlineMakers
-      .map(
-        (m) => `
-      <li class="online-item">
-        <button type="button" class="online-maker-btn" data-open-maker="${esc(m.id)}">
-          ${renderIdenticon(m, 16)}
-          <span>${esc(m.handle)}</span>
-        </button>
-        <span class="intent-tag">${esc(m.openTo)}</span>
-      </li>`
-      )
-      .join("")}</ul>`;
+    if (onlineMakers.length) {
+      const guestLine = isLiveBackend && livePresence.guestCount > 0
+        ? `<li class="online-item"><span class="shout-presence-note">+ ${plural(livePresence.guestCount, "guest", "guests")} browsing</span></li>`
+        : "";
+      onlineEl.innerHTML = `<ul class="online-list">${onlineMakers
+        .map(
+          (m) => `
+        <li class="online-item">
+          <button type="button" class="online-maker-btn" data-open-maker="${esc(m.id)}">
+            ${renderIdenticon(m, 16)}
+            <span>${esc(m.handle)}</span>
+          </button>
+          <span class="intent-tag">${esc(m.openTo)}</span>
+        </li>`
+        )
+        .join("")}${guestLine}</ul>`;
+    } else if (isLiveBackend) {
+      onlineEl.innerHTML = `<div class="shout-presence-note">${plural(Math.max(livePresence.guestCount, 1), "guest", "guests")} browsing live.<br><button type="button" class="link-btn" data-open-auth="signin">Sign in</button> to appear in the clubhouse!</div>`;
+    } else {
+      onlineEl.innerHTML = `<div class="shout-presence-note">No makers online.</div>`;
+    }
 
     // Shoutbox
     const shoutEl = document.getElementById("shout-list");
-    shoutEl.innerHTML = state.shouts
-      .map(
-        (s) => `
-      <div class="shout-item">
-        <div class="shout-meta">
-          <button type="button" class="shout-author" data-open-maker="${esc(s.author)}">${esc(s.author)}</button>
-          <span class="shout-time">${esc(s.time)}</span>
-        </div>
-        <div>${esc(s.text)}</div>
-      </div>`
-      )
-      .join("");
+    shoutEl.innerHTML = renderShoutItemsHtml(activeShouts);
     shoutEl.scrollTop = shoutEl.scrollHeight;
+
+    const shoutInput = document.getElementById("shout-input");
+    if (shoutInput) {
+      shoutInput.placeholder = isLiveBackend && !authUser
+        ? "sign in to shout live..."
+        : "leave a quick note...";
+    }
 
     // Think Tank Tables sidebar
     const clearTableBtn = document.getElementById("clear-table-btn");
@@ -1458,7 +1556,8 @@
 
     stopCanvasLoops("main");
 
-    const onlineMakers = state.makers.filter((m) => m.online);
+    const onlineMakers = getOnlineMakers();
+    const activeShouts = getActiveShouts();
     const offlineBanner = ui.online
       ? ""
       : `<div class="pwa-offline-banner">[OFFLINE MODE] Browsing cached NewDevs builds &amp; local data.</div>`;
@@ -1477,7 +1576,7 @@
             <img src="icons/icon-192.png" class="pwa-brand-emblem" alt="">
             <span>
               <span class="pwa-brand-title" style="display:block;">NewDevs</span>
-              <span class="pwa-brand-sub" style="display:block;">${onlineMakers.length} online &middot; @${esc(state.activeHandle)}</span>
+              <span class="pwa-brand-sub" style="display:block;">${esc(formatOnlineSummary())} &middot; @${esc(state.activeHandle)}</span>
             </span>
           </button>
           <div class="pwa-topbar-actions">
@@ -1562,16 +1661,9 @@
             </div>
             <div class="box-content shoutbox-box">
               <div class="shout-list" style="max-height:145px;">
-                ${state.shouts.slice(-3).map((s) => `
-                  <div class="shout-item">
-                    <div class="shout-meta">
-                      <button type="button" class="shout-author" data-open-maker="${esc(s.author)}">${esc(s.author)}</button>
-                      <span class="shout-time">${esc(s.time)}</span>
-                    </div>
-                    <div>${esc(s.text)}</div>
-                  </div>`).join("")}
+                ${renderShoutItemsHtml(activeShouts.slice(-3))}
               </div>
-              <button type="button" class="bevel-btn bevel-btn-primary" style="width:100%;" data-pwa-tab="shout">Jump into Shoutbox (${state.shouts.length})</button>
+              <button type="button" class="bevel-btn bevel-btn-primary" style="width:100%;" data-pwa-tab="shout">Jump into Shoutbox (${activeShouts.length})</button>
             </div>
           </div>
         </div>`;
@@ -1605,11 +1697,15 @@
         <div class="pwa-scroll is-shout">
           ${offlineBanner}
           <div class="pwa-online-strip">
-            ${onlineMakers.map(
-              (m) => `<button type="button" class="pwa-online-chip" data-open-maker="${esc(m.id)}">
-                <span class="status-dot" aria-hidden="true"></span>${renderIdenticon(m, 16)}<span>${esc(m.handle)}</span>
-              </button>`
-            ).join("")}
+            ${
+              onlineMakers.length
+                ? onlineMakers.map(
+                    (m) => `<button type="button" class="pwa-online-chip" data-open-maker="${esc(m.id)}">
+                      <span class="status-dot" aria-hidden="true"></span>${renderIdenticon(m, 16)}<span>${esc(m.handle)}</span>
+                    </button>`
+                  ).join("")
+                : `<span class="shout-presence-note">${formatOnlineSummary()}</span>`
+            }
           </div>
           <div class="pwa-shout-shell">
             <div class="box-titlebar">
@@ -1617,17 +1713,10 @@
               <span class="mono" style="display:inline-flex;align-items:center;"><span class="status-dot" aria-hidden="true"></span>[LIVE]</span>
             </div>
             <div class="pwa-shout-feed" id="pwa-shout-feed" aria-live="polite">
-              ${state.shouts.map((s) => `
-                <div class="shout-item">
-                  <div class="shout-meta">
-                    <button type="button" class="shout-author" data-open-maker="${esc(s.author)}">${esc(s.author)}</button>
-                    <span class="shout-time">${esc(s.time)}</span>
-                  </div>
-                  <div>${esc(s.text)}</div>
-                </div>`).join("")}
+              ${renderShoutItemsHtml(activeShouts)}
             </div>
             <form class="pwa-shout-composer" id="pwa-shout-form">
-              <input type="text" id="pwa-shout-input" class="bevel-input" maxlength="160" placeholder="shout to the lobby..." autocomplete="off">
+              <input type="text" id="pwa-shout-input" class="bevel-input" maxlength="200" placeholder="${isLiveBackend && !authUser ? "sign in to shout live..." : "shout to the lobby..."}" autocomplete="off">
               <button type="submit" class="bevel-btn bevel-btn-primary">Post</button>
             </form>
           </div>
@@ -1726,7 +1815,7 @@
       <nav class="pwa-tabbar" aria-label="App navigation">
         <button type="button" class="pwa-tab-btn ${ui.pwaTab === "lobby" ? "active" : ""}" data-pwa-tab="lobby">${PWA_ICONS.lobby}<span>Lobby</span></button>
         <button type="button" class="pwa-tab-btn ${ui.pwaTab === "builds" ? "active" : ""}" data-pwa-tab="builds">${PWA_ICONS.builds}<span>Builds</span></button>
-        <button type="button" class="pwa-tab-btn ${ui.pwaTab === "shout" ? "active" : ""}" data-pwa-tab="shout">${PWA_ICONS.shout}<span>Shout</span><span class="pwa-tab-badge">${state.shouts.length}</span></button>
+        <button type="button" class="pwa-tab-btn ${ui.pwaTab === "shout" ? "active" : ""}" data-pwa-tab="shout">${PWA_ICONS.shout}<span>Shout</span><span class="pwa-tab-badge">${activeShouts.length}</span></button>
         <button type="button" class="pwa-tab-btn ${ui.pwaTab === "forum" ? "active" : ""}" data-pwa-tab="forum">${PWA_ICONS.forum}<span>Forum</span></button>
         <button type="button" class="pwa-tab-btn ${ui.pwaTab === "makers" ? "active" : ""}" data-pwa-tab="makers">${PWA_ICONS.makers}<span>Makers</span></button>
       </nav>`;
@@ -1751,21 +1840,12 @@
 
     const pwaShoutForm = appRoot.querySelector("#pwa-shout-form");
     if (pwaShoutForm) {
-      pwaShoutForm.addEventListener("submit", (e) => {
+      pwaShoutForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const inp = pwaShoutForm.querySelector("#pwa-shout-input");
         const text = inp.value.trim();
         if (!text) return;
-        state.shouts.push({
-          id: "sh_" + Date.now(),
-          author: state.activeHandle,
-          time: formatNowHHMM(),
-          text
-        });
-        if (state.shouts.length > 40) state.shouts.shift();
-        inp.value = "";
-        saveState();
-        renderAll();
+        await submitShoutMessage(text, inp);
       });
     }
 
@@ -1986,6 +2066,46 @@
     if (!res.error) liveMakers = res.makers || [];
   }
 
+  async function refreshLiveShouts() {
+    if (!isLiveBackend) return;
+    const res = await BACKEND.fetchShouts(50);
+    if (!res.error) liveShouts = res.shouts || [];
+  }
+
+  async function submitShoutMessage(text, inputEl) {
+    if (!isLiveBackend) {
+      state.shouts.push({
+        id: "sh_" + Date.now(),
+        author: state.activeHandle,
+        time: formatNowHHMM(),
+        text
+      });
+      if (state.shouts.length > 40) state.shouts.shift();
+      if (inputEl) inputEl.value = "";
+      saveState();
+      renderAll();
+      return;
+    }
+    if (!authUser) {
+      showToast("Sign in to post in the Lobby Shoutbox!");
+      openAuthModal("signin");
+      return;
+    }
+    if (!myMaker) {
+      showToast("Claim your @handle first!");
+      openProfileEditorModal({ onboarding: true });
+      return;
+    }
+    const res = await BACKEND.postShout(myMaker.id, text);
+    if (res.error) {
+      showToast(res.error);
+      return;
+    }
+    appendLiveShout(res.shout);
+    if (inputEl) inputEl.value = "";
+    renderAll();
+  }
+
   async function syncAuthSession(session) {
     authUser = session ? session.user : null;
     if (authUser && isLiveBackend) {
@@ -2002,6 +2122,7 @@
       myMaker = null;
       onboardingPromptShown = false;
     }
+    if (isLiveBackend) BACKEND.updatePresence(buildPresencePayload());
     renderAll();
   }
 
@@ -2181,21 +2302,12 @@
     });
 
     // Shoutbox submit
-    document.getElementById("shout-form").addEventListener("submit", (e) => {
+    document.getElementById("shout-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const input = document.getElementById("shout-input");
       const text = input.value.trim();
       if (!text) return;
-      state.shouts.push({
-        id: "sh_" + Date.now(),
-        author: state.activeHandle,
-        time: formatNowHHMM(),
-        text
-      });
-      if (state.shouts.length > 40) state.shouts.shift();
-      input.value = "";
-      saveState();
-      renderChrome();
+      await submitShoutMessage(text, input);
     });
 
     // Webring Footer
@@ -2376,6 +2488,18 @@
         return;
       }
 
+      const delShoutBtn = target.closest("[data-delete-shout]");
+      if (delShoutBtn) {
+        const sid = delShoutBtn.getAttribute("data-delete-shout");
+        BACKEND.deleteShout(sid).then((res) => {
+          if (res.error) return showToast(res.error);
+          removeLiveShout(sid);
+          renderAll();
+          showToast("Shout deleted.");
+        });
+        return;
+      }
+
       if (target.closest("[data-new-thread]")) {
         openNewThreadModal();
       }
@@ -2442,9 +2566,29 @@
   registerPwaHooks();
   renderAll();
   if (isLiveBackend) {
-    BACKEND.testConnection().then((res) => {
+    BACKEND.testConnection().then(async (res) => {
       dbStatus = res;
-      if (res.ok) refreshLiveMakers().then(() => renderAll());
+      if (res.ok) {
+        await Promise.all([refreshLiveMakers(), refreshLiveShouts()]);
+        renderAll();
+        BACKEND.subscribeShouts(
+          (newShout) => {
+            appendLiveShout(newShout);
+            renderAll();
+          },
+          (deletedId) => {
+            removeLiveShout(deletedId);
+            renderAll();
+          }
+        );
+        BACKEND.startPresence(buildPresencePayload(), (p) => {
+          livePresence = p;
+          renderChrome();
+          if (ui.pwaMode && (ui.pwaTab === "shout" || ui.pwaTab === "lobby" || ui.pwaTab === "makers")) {
+            renderPwaApp();
+          }
+        });
+      }
     });
     BACKEND.getSession().then((session) => syncAuthSession(session));
     BACKEND.onAuthStateChange((_event, session) => {

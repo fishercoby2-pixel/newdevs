@@ -244,6 +244,170 @@
     }
   }
 
+  /* ---------- Piece 3: Live Realtime Shoutbox & Online Presence ---------- */
+
+  function formatShoutTime(iso) {
+    try {
+      const d = iso ? new Date(iso) : new Date();
+      return d.toTimeString().slice(0, 5);
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function mapShoutRow(row, fallbackMaker) {
+    const m = row.makers || fallbackMaker || null;
+    return {
+      id: row.id,
+      makerId: row.maker_id,
+      author: m ? m.handle : "member",
+      time: formatShoutTime(row.created_at),
+      text: row.body || "",
+      createdAt: row.created_at,
+      isReal: true
+    };
+  }
+
+  async function fetchShouts(limit) {
+    if (!client) return { shouts: [], error: null };
+    try {
+      const { data, error } = await client
+        .from("shouts")
+        .select("id, maker_id, body, created_at, makers(id, handle, open_to, color, pattern)")
+        .order("created_at", { ascending: false })
+        .limit(limit || 50);
+      if (error) return { shouts: [], error: friendlyError(error) };
+      const rows = (data || []).slice().reverse().map((r) => mapShoutRow(r));
+      return { shouts: rows, error: null };
+    } catch (err) {
+      return { shouts: [], error: friendlyError(err) };
+    }
+  }
+
+  async function postShout(makerId, body) {
+    if (!client || !makerId) return { shout: null, error: "Please sign in to shout." };
+    const clean = String(body || "").trim().slice(0, 200);
+    if (!clean) return { shout: null, error: "Write a short message first." };
+    try {
+      const { data, error } = await client
+        .from("shouts")
+        .insert({ maker_id: makerId, body: clean })
+        .select("id, maker_id, body, created_at, makers(id, handle, open_to, color, pattern)")
+        .single();
+      if (error) return { shout: null, error: friendlyError(error) };
+      return { shout: mapShoutRow(data), error: null };
+    } catch (err) {
+      return { shout: null, error: friendlyError(err) };
+    }
+  }
+
+  async function deleteShout(shoutId) {
+    if (!client || !shoutId) return { error: "Not connected." };
+    try {
+      const { error } = await client.from("shouts").delete().eq("id", shoutId);
+      return { error: error ? friendlyError(error) : null };
+    } catch (err) {
+      return { error: friendlyError(err) };
+    }
+  }
+
+  let shoutsChannel = null;
+  function subscribeShouts(onInsert, onDelete) {
+    if (!client) return null;
+    if (shoutsChannel) {
+      try {
+        client.removeChannel(shoutsChannel);
+      } catch (_) {}
+    }
+    shoutsChannel = client
+      .channel("newdevs-shouts-live")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "shouts" },
+        async (payload) => {
+          const row = payload && payload.new;
+          if (!row) return;
+          let maker = null;
+          if (row.maker_id) {
+            const res = await fetchMakerById(row.maker_id);
+            maker = res.maker;
+          }
+          if (typeof onInsert === "function") onInsert(mapShoutRow(row, maker));
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "shouts" },
+        (payload) => {
+          const oldRow = payload && payload.old;
+          if (oldRow && oldRow.id && typeof onDelete === "function") {
+            onDelete(oldRow.id);
+          }
+        }
+      )
+      .subscribe();
+    return shoutsChannel;
+  }
+
+  let presenceChannel = null;
+  let presenceKey = null;
+  let lastPresencePayload = null;
+
+  function computePresence(channel) {
+    const stateMap = channel ? channel.presenceState() : {};
+    const onlineMakerIds = new Set();
+    let guestCount = 0;
+    Object.keys(stateMap).forEach((k) => {
+      const entries = stateMap[k] || [];
+      if (!entries.length) return;
+      const latest = entries[entries.length - 1];
+      if (latest && latest.makerId && !latest.isGuest) {
+        onlineMakerIds.add(latest.makerId);
+      } else {
+        guestCount += 1;
+      }
+    });
+    return {
+      onlineMakerIds,
+      guestCount,
+      totalOnline: onlineMakerIds.size + guestCount
+    };
+  }
+
+  function startPresence(initialPayload, onSync) {
+    if (!client) return null;
+    presenceKey = initialPayload.key || ("tab_" + Math.random().toString(36).slice(2, 10));
+    lastPresencePayload = { ...initialPayload, key: presenceKey };
+    if (presenceChannel) {
+      try {
+        client.removeChannel(presenceChannel);
+      } catch (_) {}
+    }
+    presenceChannel = client.channel("newdevs-presence", {
+      config: { presence: { key: presenceKey } }
+    });
+    presenceChannel
+      .on("presence", { event: "sync" }, () => {
+        if (typeof onSync === "function") onSync(computePresence(presenceChannel));
+      })
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED" && lastPresencePayload) {
+          try {
+            await presenceChannel.track(lastPresencePayload);
+          } catch (_) {}
+        }
+      });
+    return presenceChannel;
+  }
+
+  async function updatePresence(payload) {
+    lastPresencePayload = { ...payload, key: presenceKey || payload.key };
+    if (!presenceChannel) return;
+    try {
+      await presenceChannel.track(lastPresencePayload);
+    } catch (_) {}
+  }
+
   window.NEWDEVS_BACKEND = {
     isConfigured,
     client,
@@ -257,6 +421,12 @@
     signOut,
     fetchMakers,
     fetchMakerById,
-    saveMyMaker
+    saveMyMaker,
+    fetchShouts,
+    postShout,
+    deleteShout,
+    subscribeShouts,
+    startPresence,
+    updatePresence
   };
 })();

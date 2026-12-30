@@ -2370,3 +2370,42 @@ body.pwa-mode .forum-post-author {
   font-weight: 700;
   color: #8a4b00;
 }
+
+/* Piece 3: Shout delete button & live status hints */
+.shout-del-btn {
+  background: none;
+  border: none;
+  padding: 0 0 0 4px;
+  font-family: var(--font-meta);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.shout-del-btn:hover {
+  color: #a82424;
+  text-decoration: underline;
+}
+
+.shout-empty-note {
+  padding: 14px 6px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.shout-live-hint {
+  margin-top: 5px;
+  font-family: var(--font-meta);
+  font-size: 9.5px;
+  color: var(--ink-secondary);
+  text-align: center;
+}
+
+.shout-presence-note {
+  font-size: 11px;
+  color: var(--ink-secondary);
+  padding: 4px 0;
+}
