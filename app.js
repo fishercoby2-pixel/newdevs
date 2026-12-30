@@ -127,9 +127,32 @@
     return [...liveCreations, ...state.creations];
   }
 
+  function formatDemoHost(rawUrl) {
+    try {
+      const u = new URL(rawUrl);
+      const path = u.pathname && u.pathname !== "/" ? u.pathname.replace(/\/+$/, "") : "";
+      const label = (u.hostname + path).replace(/^www\./, "");
+      return label.length > 36 ? label.slice(0, 35) + "…" : label;
+    } catch (_) {
+      return "live-demo";
+    }
+  }
+
   function renderCreationPreviewMedia(c) {
     if (c && c.imageUrl) {
       return `<img class="creation-preview-img" src="${esc(c.imageUrl)}" alt="${esc(c.title)}" loading="lazy">`;
+    }
+    if (c && c.demoUrl) {
+      const host = formatDemoHost(c.demoUrl);
+      return `<div class="demo-thumb-frame">
+        <div class="demo-thumb-bar">
+          <span class="demo-thumb-host">${esc(host)}</span>
+          <span style="flex-shrink:0;color:#b9dfb9;">[LIVE]</span>
+        </div>
+        <div class="demo-thumb-viewport">
+          <iframe class="demo-thumb-iframe" src="${esc(c.demoUrl)}" title="${esc(c.title)} live preview" sandbox="allow-scripts allow-same-origin" loading="lazy" tabindex="-1"></iframe>
+        </div>
+      </div>`;
     }
     return (c && c.svgPreview) || window.NEWDEVS_GENERIC_SVG;
   }
@@ -1029,6 +1052,18 @@
             </div>
           </div>
         </div>`;
+    } else if (c.demoUrl && !c.imageUrl) {
+      previewHtml = `
+        <div class="detail-preview-box" id="modal-demo-box">
+          <iframe class="demo-live-iframe" src="${esc(c.demoUrl)}" title="${esc(c.title)} live demo" sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups" allow="camera; microphone; fullscreen" loading="lazy"></iframe>
+          <div class="widget-toolbar">
+            <span class="mono demo-thumb-host">${esc(formatDemoHost(c.demoUrl))}</span>
+            <div class="widget-toolbar-btns">
+              <button type="button" class="bevel-btn bevel-btn-sm" data-reload-demo>Reload</button>
+              <a class="bevel-btn bevel-btn-sm" style="text-decoration:none;white-space:nowrap;" href="${esc(c.demoUrl)}" target="_blank" rel="noopener noreferrer">Full Tab &#8599;</a>
+            </div>
+          </div>
+        </div>`;
     } else {
       previewHtml = `<div class="detail-preview-box">${renderCreationPreviewMedia(c)}</div>`;
     }
@@ -1127,6 +1162,13 @@
       } else if (c.widgetType === "crt-timer") {
         const box = root.querySelector("#modal-timer-box");
         if (box) mountCrtTimer(box);
+      }
+      const reloadDemoBtn = root.querySelector("[data-reload-demo]");
+      if (reloadDemoBtn) {
+        reloadDemoBtn.addEventListener("click", () => {
+          const frame = root.querySelector(".demo-live-iframe");
+          if (frame) frame.src = frame.src;
+        });
       }
 
       const replyForm = root.querySelector("#creation-reply-form");
@@ -1656,7 +1698,7 @@
           <div class="tag-row">${renderCreationTags(c)}</div>
         </div>
         <button type="button" class="creation-thumb-btn" data-open-creation="${esc(c.id)}" aria-label="Open ${esc(c.title)}">
-          ${c.svgPreview || window.NEWDEVS_GENERIC_SVG}
+          ${renderCreationPreviewMedia(c)}
         </button>
         <div class="creation-card-body">
           <h3 class="creation-card-title">

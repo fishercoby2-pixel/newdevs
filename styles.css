@@ -2455,6 +2455,66 @@ body.pwa-mode .forum-post-author {
   color: #ffffff;
 }
 
+/* Automatic Live Iframe Demo Previews */
+.demo-thumb-frame {
+  width: 100%;
+  border: 1px solid var(--border-outer);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #1b1d21;
+  text-align: left;
+}
+
+.demo-thumb-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  background: var(--chrome-dark);
+  color: #c9d8ef;
+  font-family: var(--font-meta);
+  font-size: 9px;
+  padding: 3px 6px;
+  border-bottom: 1px solid #16181c;
+}
+
+.demo-thumb-host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.demo-thumb-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 280 / 132;
+  overflow: hidden;
+  background: #1b1d21;
+}
+
+.demo-thumb-iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 300%;
+  height: 300%;
+  border: 0;
+  transform: scale(0.3334);
+  transform-origin: 0 0;
+  pointer-events: none;
+  background: #1b1d21;
+}
+
+.demo-live-iframe {
+  display: block;
+  width: 100%;
+  height: 220px;
+  border: 1px solid #16181c;
+  border-radius: 3px;
+  background: #1b1d21;
+}
+
 .danger-btn {
   color: #8c1f1f;
   border-color: #a85454;
