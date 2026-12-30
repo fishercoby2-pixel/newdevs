@@ -54,6 +54,7 @@
   let liveThreads = [];
   let liveGuestbooks = {};
   let liveReacted = {};
+  let liveUpvotedThreads = {};
   let livePresence = { onlineMakerIds: new Set(), guestCount: 0, totalOnline: 0 };
   const presenceTabKey = "tab_" + Math.random().toString(36).slice(2, 10);
   let dbStatus = isLiveBackend ? { ok: null, mode: "live", detail: "Checking..." } : { ok: false, mode: "demo", detail: "Local Demo" };
@@ -189,6 +190,57 @@
   function canDeleteComment(cm) {
     if (!isLiveBackend || !cm || !cm.isReal || !authUser) return false;
     return cm.makerId === authUser.id || Boolean(myMaker && myMaker.isAdmin);
+  }
+
+  function canEditCreation(c) {
+    return canDeleteCreation(c);
+  }
+
+  function canDeleteThread(t) {
+    if (!isLiveBackend || !t || !t.isReal || !authUser) return false;
+    return t.authorId === authUser.id || isAdminUser();
+  }
+
+  function canEditThread(t) {
+    return canDeleteThread(t);
+  }
+
+  function getCreationUpvotes(c) {
+    return Number(c && c.upvotes) || 0;
+  }
+
+  function isCreationUpvoted(c) {
+    return isCreationReacted(c, "upvote");
+  }
+
+  function getThreadUpvotes(t) {
+    return Number(t && t.upvotes) || 0;
+  }
+
+  function isThreadUpvoted(t) {
+    if (!t) return false;
+    if (t.isReal) return Boolean(liveUpvotedThreads[t.id]);
+    return Boolean(state.reacted[`thread_up:${t.id}`]);
+  }
+
+  function renderCreationUpvoteBtn(c) {
+    const up = isCreationUpvoted(c);
+    return `<button type="button" class="upvote-btn ${up ? "upvoted" : ""}" data-upvote-creation="${esc(c.id)}" aria-label="Upvote ${esc(c.title)}">&#9650; ${getCreationUpvotes(c)}</button>`;
+  }
+
+  function renderThreadUpvoteBtn(t) {
+    const up = isThreadUpvoted(t);
+    return `<button type="button" class="upvote-btn ${up ? "upvoted" : ""}" data-upvote-thread="${esc(t.id)}" aria-label="Upvote ${esc(t.title)}">&#9650; ${getThreadUpvotes(t)}</button>`;
+  }
+
+  function renderCreationModInline(c) {
+    if (!canDeleteCreation(c)) return "";
+    return `<span class="mod-actions-inline"><button type="button" class="mod-inline-btn" data-edit-creation="${esc(c.id)}">[Edit]</button><button type="button" class="mod-inline-btn mod-del-btn" data-delete-creation="${esc(c.id)}">[Del]</button></span>`;
+  }
+
+  function renderThreadModInline(t) {
+    if (!canDeleteThread(t)) return "";
+    return `<span class="mod-actions-inline"><button type="button" class="mod-inline-btn" data-edit-thread="${esc(t.id)}">[Edit]</button><button type="button" class="mod-inline-btn mod-del-btn" data-delete-thread="${esc(t.id)}">[Del]</button></span>`;
   }
 
   function getOnlineMakers() {
@@ -692,6 +744,7 @@
         <article class="creation-card">
           <div class="creation-card-head">
             <div class="tag-row">${renderCreationTags(c)}</div>
+            ${renderCreationModInline(c)}
           </div>
           <button type="button" class="creation-thumb-btn" data-open-creation="${esc(c.id)}" aria-label="Open ${esc(c.title)}">
             ${renderCreationPreviewMedia(c)}
@@ -705,7 +758,10 @@
           </div>
           <div class="creation-card-foot">
             <span>by <button type="button" class="maker-inline-btn" data-open-maker="${esc(maker.id)}">${esc(maker.handle)}</button></span>
-            <span class="mono">${plural(totalReactions(c), "vibe", "vibes")} &middot; ${plural(c.comments.length, "reply", "replies")}</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;">
+              <span class="mono">${plural(totalReactions(c), "vibe", "vibes")} &middot; ${plural(c.comments.length, "reply", "replies")}</span>
+              ${renderCreationUpvoteBtn(c)}
+            </span>
           </div>
         </article>`;
       })
@@ -721,6 +777,7 @@
         <table class="forum-table">
           <thead>
             <tr>
+              <th>Up</th>
               <th>Creation</th>
               <th>Maker</th>
               <th>Tags</th>
@@ -735,8 +792,9 @@
                 const maker = getMaker(c.makerId);
                 return `
               <tr>
+                <td class="table-num">${renderCreationUpvoteBtn(c)}</td>
                 <td>
-                  <button type="button" class="thread-title-btn" data-open-creation="${esc(c.id)}">${esc(c.title)}</button>
+                  <button type="button" class="thread-title-btn" data-open-creation="${esc(c.id)}">${esc(c.title)}</button> ${renderCreationModInline(c)}
                   <div class="table-snippet">${esc(c.spark)}</div>
                 </td>
                 <td><button type="button" class="maker-inline-btn" data-open-maker="${esc(maker.id)}">${esc(maker.handle)}</button></td>
@@ -765,6 +823,7 @@
         <table class="forum-table">
           <thead>
             <tr>
+              <th>Up</th>
               <th>Thread</th>
               <th>Table</th>
               <th style="text-align:center;">Replies</th>
@@ -777,11 +836,12 @@
               .map((t) => {
                 const author = getMaker(t.authorId);
                 const replyCount = Math.max(0, t.posts.length - 1);
-                const pin = t.pinned ? `<span class="tag-bracket">[PIN]</span> ` : "";
+                const pin = t.pinned ? `<span class="tag-bracket pinned-badge">[PIN]</span> ` : "";
                 return `
               <tr>
+                <td class="table-num">${renderThreadUpvoteBtn(t)}</td>
                 <td>
-                  ${pin}<button type="button" class="thread-title-btn" data-open-thread="${esc(t.id)}">${esc(t.title)}</button>
+                  ${pin}<button type="button" class="thread-title-btn" data-open-thread="${esc(t.id)}">${esc(t.title)}</button> ${renderThreadModInline(t)}
                   <div class="table-snippet">started by <button type="button" class="maker-inline-btn" data-open-maker="${esc(author.id)}">${esc(author.handle)}</button></div>
                 </td>
                 <td><span class="tag-bracket table">#${esc(t.table)}</span></td>
@@ -1122,9 +1182,11 @@
           </div>
           <p style="margin:0 0 10px;font-size:12px;">${esc(c.spark)}</p>
           <div class="tag-row" style="gap:6px;">
+            ${renderCreationUpvoteBtn(c)}
             ${c.demoUrl ? `<a class="bevel-btn bevel-btn-primary demo-link-btn" href="${esc(c.demoUrl)}" target="_blank" rel="noopener noreferrer">Open Live Demo &#8599;</a>` : ""}
             <button type="button" class="bevel-btn ${c.demoUrl ? "" : "bevel-btn-primary"}" data-remix-creation="${esc(c.id)}">Remix This Build</button>
             <button type="button" class="bevel-btn" data-open-maker="${esc(maker.id)}">Visit ${esc(maker.handle)}'s Studio</button>
+            ${canEditCreation(c) ? `<button type="button" class="bevel-btn" data-edit-creation="${esc(c.id)}">Edit Build</button>` : ""}
             ${c.isReal && isAdminUser() ? `<button type="button" class="bevel-btn" data-toggle-featured="${esc(c.id)}">${c.featured ? "Unfeature" : "Feature in Spotlight"}</button>` : ""}
             ${canDeleteCreation(c) ? `<button type="button" class="bevel-btn danger-btn" data-delete-creation="${esc(c.id)}">Delete Build</button>` : ""}
           </div>
@@ -1254,9 +1316,11 @@
     const body = `
       <div style="margin-bottom:10px;">
         <div class="tag-row" style="margin-bottom:4px;">
+          ${renderThreadUpvoteBtn(t)}
           ${t.pinned ? `<span class="tag-bracket pinned-badge">[PIN]</span>` : ""}
           <span class="tag-bracket table">#${esc(t.table)}</span>
           <span class="mono" style="font-size:10px;color:var(--ink-muted);">${plural(t.posts.length, "post", "posts")} &middot; ${t.views} views</span>
+          ${canEditThread(t) ? `<button type="button" class="bevel-btn bevel-btn-sm" data-edit-thread="${esc(t.id)}">Edit Thread</button>` : ""}
           ${t.isReal && isAdminUser() ? `<button type="button" class="bevel-btn bevel-btn-sm" data-toggle-pin="${esc(t.id)}">${t.pinned ? "Unpin" : "Pin Thread"}</button>` : ""}
           ${canDeleteThread ? `<button type="button" class="bevel-btn bevel-btn-sm danger-btn" data-delete-thread="${esc(t.id)}">Delete Thread</button>` : ""}
         </div>
@@ -1460,10 +1524,19 @@
       return;
     }
     const o = opts || {};
-    const parent = o.remixOf ? getCreation(o.remixOf) : null;
-    const defaultTitle = parent ? `${parent.title} (Remix)` : "";
-    const defaultTable = parent ? parent.table : ui.tableFilter || "tiny-games";
-    const defaultJam = Boolean(o.jamId);
+    const editing = o.editCreation || null;
+    const parent = !editing && o.remixOf ? getCreation(o.remixOf) : null;
+    const defaultTitle = editing ? editing.title : parent ? `${parent.title} (Remix)` : "";
+    const defaultTable = editing ? editing.table : parent ? parent.table : ui.tableFilter || "tiny-games";
+    const defaultJam = editing ? editing.jamId === "jam14" : Boolean(o.jamId);
+    const defaultSpark = editing ? editing.spark : "";
+    const defaultDemoUrl = editing ? editing.demoUrl || "" : "";
+    const defaultTools = editing && editing.howVibed ? editing.howVibed.tools || "" : "";
+    const defaultTime = editing && editing.howVibed ? (editing.howVibed.timeSpent === "—" ? "" : editing.howVibed.timeSpent || "") : "";
+    const defaultAccident = editing && editing.howVibed ? (editing.howVibed.happyAccident === "—" ? "" : editing.howVibed.happyAccident || "") : "";
+    const defaultLooking = editing && editing.howVibed ? editing.howVibed.lookingFor || "Just vibes" : "Just vibes";
+    const defaultStage = editing ? editing.stage : "wip";
+    const defaultRemixable = editing ? Boolean(editing.remixable) : true;
 
     const body = `
       ${
@@ -1490,7 +1563,7 @@
 
         <div class="form-row">
           <label for="sc-spark">What sparked this? *</label>
-          <textarea id="sc-spark" class="bevel-textarea" maxlength="600" placeholder="1-2 sentences about what it does and why you made it..." required></textarea>
+          <textarea id="sc-spark" class="bevel-textarea" maxlength="600" placeholder="1-2 sentences about what it does and why you made it..." required>${esc(defaultSpark)}</textarea>
         </div>
 
         ${
@@ -1498,12 +1571,12 @@
             ? `<div class="form-grid-2">
                 <div class="form-row">
                   <label for="sc-demo-url">Live Demo / Project Link (optional)</label>
-                  <input type="url" id="sc-demo-url" class="bevel-input" placeholder="https://...">
+                  <input type="url" id="sc-demo-url" class="bevel-input" value="${esc(defaultDemoUrl)}" placeholder="https://...">
                 </div>
                 <div class="form-row">
                   <label for="sc-image-file">Preview Image / GIF (optional, max 5 MB)</label>
                   <input type="file" id="sc-image-file" class="file-input-compact" accept="image/png,image/jpeg,image/webp,image/gif">
-                  <div id="sc-image-preview"></div>
+                  <div id="sc-image-preview">${editing && editing.imageUrl ? `<div class="upload-preview-box"><img src="${esc(editing.imageUrl)}" alt="Current preview"></div><label class="checkbox-inline" style="margin-top:4px;"><input type="checkbox" id="sc-remove-image"> Remove current image</label>` : ""}</div>
                 </div>
               </div>`
             : ""
@@ -1512,50 +1585,55 @@
         <div class="form-grid-2">
           <div class="form-row">
             <label for="sc-tools">Tools / Stack</label>
-            <input type="text" id="sc-tools" class="bevel-input" maxlength="140" placeholder="e.g. Single HTML file + Canvas">
+            <input type="text" id="sc-tools" class="bevel-input" maxlength="140" value="${esc(defaultTools)}" placeholder="e.g. Single HTML file + Canvas">
           </div>
           <div class="form-row">
             <label for="sc-time">Time Spent</label>
-            <input type="text" id="sc-time" class="bevel-input" maxlength="60" placeholder="e.g. 45 mins">
+            <input type="text" id="sc-time" class="bevel-input" maxlength="60" value="${esc(defaultTime)}" placeholder="e.g. 45 mins">
           </div>
         </div>
 
         <div class="form-row">
           <label for="sc-accident">Happy Accident or Coolest Trick</label>
-          <input type="text" id="sc-accident" class="bevel-input" maxlength="300" placeholder="something unexpected that stayed in...">
+          <input type="text" id="sc-accident" class="bevel-input" maxlength="300" value="${esc(defaultAccident)}" placeholder="something unexpected that stayed in...">
         </div>
 
         <div class="form-grid-2">
           <div class="form-row">
             <label for="sc-looking">What kind of input do you want?</label>
             <select id="sc-looking" class="bevel-select">
-              <option value="Just vibes">Just vibes</option>
-              <option value="Roast my UX">Roast my UX</option>
-              <option value="Ideas for v2">Ideas for v2</option>
-              <option value="Want a co-builder">Want a co-builder</option>
+              ${["Just vibes", "Roast my UX", "Ideas for v2", "Want a co-builder"]
+                .map((v) => `<option value="${esc(v)}" ${v === defaultLooking ? "selected" : ""}>${esc(v)}</option>`)
+                .join("")}
             </select>
           </div>
           <div class="form-row">
             <label for="sc-stage">Stage</label>
             <select id="sc-stage" class="bevel-select">
-              <option value="wip">In the Kitchen (WIP)</option>
-              <option value="shipped">Shipped</option>
+              <option value="wip" ${defaultStage === "wip" ? "selected" : ""}>In the Kitchen (WIP)</option>
+              <option value="shipped" ${defaultStage === "shipped" ? "selected" : ""}>Shipped</option>
             </select>
           </div>
         </div>
 
         <div class="form-row">
-          <label class="checkbox-inline"><input type="checkbox" id="sc-remixable" checked> Open to Remix</label>
+          <label class="checkbox-inline"><input type="checkbox" id="sc-remixable" ${defaultRemixable ? "checked" : ""}> Open to Remix</label>
           <label class="checkbox-inline"><input type="checkbox" id="sc-jam" ${defaultJam ? "checked" : ""}> Submit to Weekend Jam #14</label>
         </div>
 
         <div class="modal-actions">
           <button type="button" class="bevel-btn" data-close-modal="1">Cancel</button>
-          <button type="submit" class="bevel-btn bevel-btn-primary" id="sc-submit-btn">Post Creation</button>
+          <button type="submit" class="bevel-btn bevel-btn-primary" id="sc-submit-btn">${editing ? "Save Changes" : "Post Creation"}</button>
         </div>
       </form>`;
 
-    openModal(parent ? `Remix Creation :: ${parent.title}` : "Share a Creation", body, (root) => {
+    const modalTitle = editing
+      ? `Edit Creation :: ${editing.title}`
+      : parent
+      ? `Remix Creation :: ${parent.title}`
+      : "Share a Creation";
+
+    openModal(modalTitle, body, (root) => {
       const fileInput = root.querySelector("#sc-image-file");
       const previewWrap = root.querySelector("#sc-image-preview");
       const msgEl = root.querySelector("#sc-msg");
@@ -1587,15 +1665,16 @@
         if (isLiveBackend) {
           if (msgEl) msgEl.innerHTML = "";
           submitBtn.disabled = true;
-          submitBtn.textContent = "Posting...";
-          let imageUrl = null;
+          submitBtn.textContent = editing ? "Saving..." : "Posting...";
+          const removeImgChk = root.querySelector("#sc-remove-image");
+          let imageUrl = editing && !(removeImgChk && removeImgChk.checked) ? editing.imageUrl || null : null;
           const file = fileInput && fileInput.files && fileInput.files[0];
           if (file) {
             submitBtn.textContent = "Uploading image...";
             const up = await BACKEND.uploadCreationImage(authUser.id, file);
             if (up.error) {
               submitBtn.disabled = false;
-              submitBtn.textContent = "Post Creation";
+              submitBtn.textContent = editing ? "Save Changes" : "Post Creation";
               if (msgEl) msgEl.innerHTML = `<div class="auth-msg error">${esc(up.error)}</div>`;
               return;
             }
@@ -1603,7 +1682,7 @@
           }
 
           const demoInput = root.querySelector("#sc-demo-url");
-          const res = await BACKEND.createCreation(myMaker.id, {
+          const payload = {
             title,
             spark,
             demoUrl: demoInput ? demoInput.value.trim() : "",
@@ -1618,7 +1697,25 @@
             timeSpent: root.querySelector("#sc-time").value.trim(),
             happyAccident: root.querySelector("#sc-accident").value.trim(),
             lookingFor: root.querySelector("#sc-looking").value
-          });
+          };
+
+          if (editing) {
+            const res = await BACKEND.updateCreation(editing.id, payload);
+            if (res.error) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = "Save Changes";
+              if (msgEl) msgEl.innerHTML = `<div class="auth-msg error">${esc(res.error)}</div>`;
+              return;
+            }
+            if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+            await refreshLiveCreations();
+            renderAll();
+            openCreationModal(editing.id);
+            showToast("Build updated!");
+            return;
+          }
+
+          const res = await BACKEND.createCreation(myMaker.id, payload);
           if (res.error) {
             submitBtn.disabled = false;
             submitBtn.textContent = "Post Creation";
@@ -1661,6 +1758,7 @@
             lookingFor: root.querySelector("#sc-looking").value
           },
           svgPreview: window.NEWDEVS_GENERIC_SVG,
+          upvotes: 0,
           reactions: { sparked: 1, greatFeel: 0, cleverTrick: 0, wouldUse: 0 },
           comments: []
         };
@@ -1677,7 +1775,7 @@
 
   /* ---------- Start Thread Modal ---------- */
 
-  function openNewThreadModal() {
+  function openNewThreadModal(opts) {
     if (isLiveBackend && !authUser) {
       showToast("Sign in to start a Think Tank thread!");
       openAuthModal("signin");
@@ -1688,31 +1786,34 @@
       openProfileEditorModal({ onboarding: true });
       return;
     }
+    const o = opts || {};
+    const editing = o.editThread || null;
+    const openingPost = editing && editing.posts && editing.posts[0] ? editing.posts[0] : null;
     const body = `
       <form id="new-thread-form">
         <div class="form-grid-2">
           <div class="form-row">
             <label for="nt-title">Thread Title *</label>
-            <input type="text" id="nt-title" class="bevel-input" maxlength="120" placeholder="e.g. Favorite tiny CSS tricks?" required>
+            <input type="text" id="nt-title" class="bevel-input" maxlength="120" value="${esc(editing ? editing.title : "")}" placeholder="e.g. Favorite tiny CSS tricks?" required>
           </div>
           <div class="form-row">
             <label for="nt-table">Think Tank Table</label>
             <select id="nt-table" class="bevel-select">
-              ${window.NEWDEVS_TABLES.map((tbl) => `<option value="${esc(tbl.id)}">${esc(tbl.label)}</option>`).join("")}
+              ${window.NEWDEVS_TABLES.map((tbl) => `<option value="${esc(tbl.id)}" ${editing && editing.table === tbl.id ? "selected" : ""}>${esc(tbl.label)}</option>`).join("")}
             </select>
           </div>
         </div>
         <div class="form-row">
           <label for="nt-body">Opening Post *</label>
-          <textarea id="nt-body" class="bevel-textarea" style="min-height:96px;" maxlength="4000" placeholder="kick off the conversation..." required></textarea>
+          <textarea id="nt-body" class="bevel-textarea" style="min-height:96px;" maxlength="4000" placeholder="kick off the conversation..." required>${esc(openingPost ? openingPost.text : "")}</textarea>
         </div>
         <div class="modal-actions">
           <button type="button" class="bevel-btn" data-close-modal="1">Cancel</button>
-          <button type="submit" class="bevel-btn bevel-btn-primary">Post Thread</button>
+          <button type="submit" class="bevel-btn bevel-btn-primary">${editing ? "Save Changes" : "Post Thread"}</button>
         </div>
       </form>`;
 
-    openModal("Start a Think Tank Thread", body, (root) => {
+    openModal(editing ? `Edit Thread :: ${editing.title}` : "Start a Think Tank Thread", body, (root) => {
       root.querySelector("#new-thread-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const title = root.querySelector("#nt-title").value.trim();
@@ -1720,6 +1821,20 @@
         const tableSlug = root.querySelector("#nt-table").value;
         if (!title || !text) return;
         if (isLiveBackend) {
+          if (editing) {
+            const res = await BACKEND.updateThread(editing.id, {
+              title,
+              table: tableSlug,
+              openingPostId: openingPost ? openingPost.id : null,
+              openingBody: text
+            });
+            if (res.error) return showToast(res.error);
+            await refreshLiveThreads();
+            renderAll();
+            openThreadModal(editing.id);
+            showToast("Thread updated!");
+            return;
+          }
           const res = await BACKEND.createThread(myMaker.id, title, tableSlug, text);
           if (res.error) return showToast(res.error);
           liveThreads.unshift(res.thread);
@@ -1737,6 +1852,7 @@
           table: tableSlug,
           pinned: false,
           views: 1,
+          upvotes: 0,
           lastActive: "just now",
           posts: [{ authorId: state.activeHandle, time: "just now", text }]
         };
@@ -1801,6 +1917,7 @@
       <article class="creation-card pwa-creation-card">
         <div class="creation-card-head">
           <div class="tag-row">${renderCreationTags(c)}</div>
+          ${renderCreationModInline(c)}
         </div>
         <button type="button" class="creation-thumb-btn" data-open-creation="${esc(c.id)}" aria-label="Open ${esc(c.title)}">
           ${renderCreationPreviewMedia(c)}
@@ -1814,7 +1931,10 @@
         </div>
         <div class="creation-card-foot">
           <span>by <button type="button" class="maker-inline-btn" data-open-maker="${esc(maker.id)}">${esc(maker.handle)}</button></span>
-          <span class="mono">${plural(totalReactions(c), "vibe", "vibes")} &middot; ${plural(c.comments.length, "reply", "replies")}</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;">
+            <span class="mono">${plural(c.comments.length, "reply", "replies")}</span>
+            ${renderCreationUpvoteBtn(c)}
+          </span>
         </div>
       </article>`;
   }
@@ -1825,13 +1945,17 @@
     return `
       <article class="pwa-thread-card">
         <div class="tag-row">
-          ${t.pinned ? `<span class="tag-bracket">[PIN]</span>` : ""}
+          ${t.pinned ? `<span class="tag-bracket pinned-badge">[PIN]</span>` : ""}
           <span class="tag-bracket table">#${esc(t.table)}</span>
+          ${renderThreadModInline(t)}
         </div>
         <button type="button" class="pwa-thread-title" data-open-thread="${esc(t.id)}">${esc(t.title)}</button>
         <div class="pwa-thread-meta">
           <span>by <button type="button" class="maker-inline-btn" data-open-maker="${esc(author.id)}">${esc(author.handle)}</button></span>
-          <span>${plural(replyCount, "reply", "replies")} &middot; ${esc(t.lastActive)}</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;">
+            <span>${plural(replyCount, "reply", "replies")} &middot; ${esc(t.lastActive)}</span>
+            ${renderThreadUpvoteBtn(t)}
+          </span>
         </div>
       </article>`;
   }
@@ -2386,8 +2510,11 @@
 
   async function refreshLiveThreads() {
     if (!isLiveBackend) return;
-    const res = await BACKEND.fetchThreads();
-    if (!res.error) liveThreads = res.threads || [];
+    const res = await BACKEND.fetchThreads(authUser ? authUser.id : null);
+    if (!res.error) {
+      liveThreads = res.threads || [];
+      liveUpvotedThreads = res.upvotedThreadIds || {};
+    }
   }
 
   async function refreshLiveGuestbooks() {
@@ -2743,6 +2870,112 @@
         saveState();
         renderAll();
         openCreationModal(cid);
+        return;
+      }
+
+      const editCrBtn = target.closest("[data-edit-creation]");
+      if (editCrBtn) {
+        const c = getCreation(editCrBtn.getAttribute("data-edit-creation"));
+        if (c) openShareModal({ editCreation: c });
+        return;
+      }
+
+      const editThBtn = target.closest("[data-edit-thread]");
+      if (editThBtn) {
+        const t = getThread(editThBtn.getAttribute("data-edit-thread"));
+        if (t) openNewThreadModal({ editThread: t });
+        return;
+      }
+
+      const upCrBtn = target.closest("[data-upvote-creation]");
+      if (upCrBtn) {
+        const cid = upCrBtn.getAttribute("data-upvote-creation");
+        const c = getCreation(cid);
+        if (!c) return;
+        const rkey = `${cid}:upvote`;
+        const modalOpen = !document.getElementById("modal-root").hidden;
+        if (c.isReal) {
+          if (!authUser) {
+            showToast("Sign in to upvote builds!");
+            openAuthModal("signin");
+            return;
+          }
+          if (!myMaker) {
+            showToast("Claim your @handle first!");
+            openProfileEditorModal({ onboarding: true });
+            return;
+          }
+          const already = Boolean(liveReacted[rkey]);
+          BACKEND.toggleReaction(cid, myMaker.id, "upvote", already).then((res) => {
+            if (res.error) return showToast(res.error);
+            if (already) {
+              delete liveReacted[rkey];
+              c.upvotes = Math.max(0, getCreationUpvotes(c) - 1);
+            } else {
+              liveReacted[rkey] = true;
+              c.upvotes = getCreationUpvotes(c) + 1;
+            }
+            renderAll();
+            if (modalOpen) openCreationModal(cid);
+          });
+          return;
+        }
+        if (state.reacted[rkey]) {
+          delete state.reacted[rkey];
+          c.upvotes = Math.max(0, getCreationUpvotes(c) - 1);
+        } else {
+          state.reacted[rkey] = true;
+          c.upvotes = getCreationUpvotes(c) + 1;
+        }
+        saveState();
+        renderAll();
+        if (modalOpen) openCreationModal(cid);
+        return;
+      }
+
+      const upThBtn = target.closest("[data-upvote-thread]");
+      if (upThBtn) {
+        const tid = upThBtn.getAttribute("data-upvote-thread");
+        const t = getThread(tid);
+        if (!t) return;
+        const modalOpen = !document.getElementById("modal-root").hidden;
+        if (t.isReal) {
+          if (!authUser) {
+            showToast("Sign in to upvote threads!");
+            openAuthModal("signin");
+            return;
+          }
+          if (!myMaker) {
+            showToast("Claim your @handle first!");
+            openProfileEditorModal({ onboarding: true });
+            return;
+          }
+          const already = Boolean(liveUpvotedThreads[tid]);
+          BACKEND.toggleThreadUpvote(tid, myMaker.id, already).then((res) => {
+            if (res.error) return showToast(res.error);
+            if (already) {
+              delete liveUpvotedThreads[tid];
+              t.upvotes = Math.max(0, getThreadUpvotes(t) - 1);
+            } else {
+              liveUpvotedThreads[tid] = true;
+              t.upvotes = getThreadUpvotes(t) + 1;
+            }
+            renderAll();
+            if (modalOpen) openThreadModal(tid);
+          });
+          return;
+        }
+        const key = `thread_up:${tid}`;
+        if (state.reacted[key]) {
+          delete state.reacted[key];
+          t.upvotes = Math.max(0, getThreadUpvotes(t) - 1);
+        } else {
+          state.reacted[key] = true;
+          t.upvotes = getThreadUpvotes(t) + 1;
+        }
+        saveState();
+        renderAll();
+        if (modalOpen) openThreadModal(tid);
         return;
       }
 

@@ -456,7 +456,7 @@
   }
 
   function mapCreationRow(row, reactionsMap, reactedSet, commentsMap) {
-    const r = reactionsMap[row.id] || { sparked: 0, greatFeel: 0, cleverTrick: 0, wouldUse: 0 };
+    const r = reactionsMap[row.id] || { upvote: 0, sparked: 0, greatFeel: 0, cleverTrick: 0, wouldUse: 0 };
     return {
       id: row.id,
       title: row.title,
@@ -482,7 +482,13 @@
         lookingFor: row.looking_for || "Just vibes"
       },
       svgPreview: window.NEWDEVS_GENERIC_SVG,
-      reactions: r,
+      upvotes: r.upvote || 0,
+      reactions: {
+        sparked: r.sparked || 0,
+        greatFeel: r.greatFeel || 0,
+        cleverTrick: r.cleverTrick || 0,
+        wouldUse: r.wouldUse || 0
+      },
       comments: commentsMap[row.id] || [],
       isReal: true
     };
@@ -512,7 +518,7 @@
       const reactedKeys = {};
       (rRes.data || []).forEach((row) => {
         if (!reactionsMap[row.creation_id]) {
-          reactionsMap[row.creation_id] = { sparked: 0, greatFeel: 0, cleverTrick: 0, wouldUse: 0 };
+          reactionsMap[row.creation_id] = { upvote: 0, sparked: 0, greatFeel: 0, cleverTrick: 0, wouldUse: 0 };
         }
         if (row.reaction_key in reactionsMap[row.creation_id]) {
           reactionsMap[row.creation_id][row.reaction_key] += 1;
@@ -595,6 +601,41 @@
     }
   }
 
+  async function updateCreation(creationId, payload) {
+    if (!client || !creationId) return { creation: null, error: "Not connected." };
+    const cleanUrl = safeHttpUrl(payload.demoUrl);
+    if (payload.demoUrl && !cleanUrl) {
+      return { creation: null, error: "Demo link must start with https:// or http://" };
+    }
+    const patch = {
+      title: String(payload.title || "").trim().slice(0, 80),
+      stage: payload.stage === "shipped" ? "shipped" : "wip",
+      demo_url: cleanUrl,
+      image_url: safeHttpUrl(payload.imageUrl),
+      playable: Boolean(cleanUrl),
+      remixable: Boolean(payload.remixable),
+      table_slug: payload.table || "tiny-games",
+      jam_id: payload.jamId || null,
+      spark: String(payload.spark || "").trim().slice(0, 600),
+      tools: String(payload.tools || "").trim().slice(0, 140),
+      time_spent: String(payload.timeSpent || "").trim().slice(0, 60),
+      happy_accident: String(payload.happyAccident || "").trim().slice(0, 300),
+      looking_for: String(payload.lookingFor || "Just vibes").trim().slice(0, 80)
+    };
+    try {
+      const { data, error } = await client
+        .from("creations")
+        .update(patch)
+        .eq("id", creationId)
+        .select("id, maker_id, title, stage, demo_url, image_url, playable, remixable, remixed_from, table_slug, vibe_tags, jam_id, featured, spark, tools, time_spent, happy_accident, looking_for, created_at, makers!creations_maker_id_fkey(id, handle, open_to, color, pattern)")
+        .single();
+      if (error) return { creation: null, error: friendlyError(error) };
+      return { creation: mapCreationRow(data, {}, {}, {}), error: null };
+    } catch (err) {
+      return { creation: null, error: friendlyError(err) };
+    }
+  }
+
   async function deleteCreation(creationId) {
     if (!client || !creationId) return { error: "Not connected." };
     try {
@@ -668,7 +709,7 @@
     };
   }
 
-  function mapThreadRow(row, postsMap) {
+  function mapThreadRow(row, postsMap, upvotesMap) {
     const m = row.makers || null;
     return {
       id: row.id,
@@ -678,16 +719,17 @@
       table: row.table_slug || "prompt-notes",
       pinned: Boolean(row.pinned),
       views: Number(row.views || 0),
+      upvotes: (upvotesMap && upvotesMap[row.id]) || 0,
       lastActive: formatRelativeTime(row.last_active_at || row.created_at),
       posts: postsMap[row.id] || [],
       isReal: true
     };
   }
 
-  async function fetchThreads() {
-    if (!client) return { threads: [], error: null };
+  async function fetchThreads(currentUserId) {
+    if (!client) return { threads: [], upvotedThreadIds: {}, error: null };
     try {
-      const [tRes, pRes] = await Promise.all([
+      const [tRes, pRes, uRes] = await Promise.all([
         client
           .from("threads")
           .select("id, maker_id, title, table_slug, pinned, views, last_active_at, created_at, makers!threads_maker_id_fkey(id, handle, open_to, color, pattern)")
@@ -697,17 +739,78 @@
         client
           .from("thread_posts")
           .select("id, thread_id, maker_id, body, created_at, makers!thread_posts_maker_id_fkey(id, handle, open_to, color, pattern)")
-          .order("created_at", { ascending: true })
+          .order("created_at", { ascending: true }),
+        client
+          .from("thread_upvotes")
+          .select("thread_id, maker_id")
       ]);
-      if (tRes.error) return { threads: [], error: friendlyError(tRes.error) };
+      if (tRes.error) return { threads: [], upvotedThreadIds: {}, error: friendlyError(tRes.error) };
       const postsMap = {};
       (pRes.data || []).forEach((row) => {
         if (!postsMap[row.thread_id]) postsMap[row.thread_id] = [];
         postsMap[row.thread_id].push(mapThreadPostRow(row));
       });
-      return { threads: (tRes.data || []).map((row) => mapThreadRow(row, postsMap)), error: null };
+      const upvotesMap = {};
+      const upvotedThreadIds = {};
+      if (!uRes.error && Array.isArray(uRes.data)) {
+        uRes.data.forEach((row) => {
+          upvotesMap[row.thread_id] = (upvotesMap[row.thread_id] || 0) + 1;
+          if (currentUserId && row.maker_id === currentUserId) {
+            upvotedThreadIds[row.thread_id] = true;
+          }
+        });
+      }
+      return {
+        threads: (tRes.data || []).map((row) => mapThreadRow(row, postsMap, upvotesMap)),
+        upvotedThreadIds,
+        error: null
+      };
     } catch (err) {
-      return { threads: [], error: friendlyError(err) };
+      return { threads: [], upvotedThreadIds: {}, error: friendlyError(err) };
+    }
+  }
+
+  async function updateThread(threadId, payload) {
+    if (!client || !threadId) return { error: "Not connected." };
+    const cleanTitle = String(payload.title || "").trim().slice(0, 120);
+    if (!cleanTitle) return { error: "Title is required." };
+    try {
+      const tRes = await client
+        .from("threads")
+        .update({ title: cleanTitle, table_slug: payload.table || "prompt-notes" })
+        .eq("id", threadId);
+      if (tRes.error) return { error: friendlyError(tRes.error) };
+      if (payload.openingPostId && payload.openingBody) {
+        const cleanBody = String(payload.openingBody).trim().slice(0, 4000);
+        const pRes = await client
+          .from("thread_posts")
+          .update({ body: cleanBody })
+          .eq("id", payload.openingPostId);
+        if (pRes.error) return { error: friendlyError(pRes.error) };
+      }
+      return { error: null };
+    } catch (err) {
+      return { error: friendlyError(err) };
+    }
+  }
+
+  async function toggleThreadUpvote(threadId, makerId, currentlyUpvoted) {
+    if (!client || !makerId) return { error: "Please sign in first." };
+    try {
+      if (currentlyUpvoted) {
+        const { error } = await client
+          .from("thread_upvotes")
+          .delete()
+          .eq("thread_id", threadId)
+          .eq("maker_id", makerId);
+        return { error: error ? friendlyError(error) : null };
+      }
+      const { error } = await client
+        .from("thread_upvotes")
+        .insert({ thread_id: threadId, maker_id: makerId });
+      return { error: error ? friendlyError(error) : null };
+    } catch (err) {
+      return { error: friendlyError(err) };
     }
   }
 
@@ -879,16 +982,19 @@
     fetchCreations,
     uploadCreationImage,
     createCreation,
+    updateCreation,
     deleteCreation,
     toggleReaction,
     postCreationComment,
     deleteCreationComment,
     fetchThreads,
     createThread,
+    updateThread,
     postThreadReply,
     deleteThread,
     deleteThreadPost,
     setThreadPinned,
+    toggleThreadUpvote,
     setCreationFeatured,
     fetchGuestbookNotes,
     postGuestbookNote,

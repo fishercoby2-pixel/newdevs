@@ -50,7 +50,7 @@ create table if not exists public.creation_reactions (
   creation_id uuid not null references public.creations(id) on delete cascade,
   maker_id uuid not null references public.makers(id) on delete cascade,
   reaction_key text not null
-    check (reaction_key in ('sparked', 'greatFeel', 'cleverTrick', 'wouldUse')),
+    check (reaction_key in ('upvote', 'sparked', 'greatFeel', 'cleverTrick', 'wouldUse')),
   created_at timestamptz not null default now(),
   primary key (creation_id, maker_id, reaction_key)
 );
@@ -355,10 +355,28 @@ drop policy if exists "shouts_delete_own_or_admin" on public.shouts;
 create policy "shouts_delete_own_or_admin" on public.shouts
   for delete using (auth.uid() = maker_id or public.is_admin());
 
+create table if not exists public.thread_upvotes (
+  thread_id uuid not null references public.threads(id) on delete cascade,
+  maker_id uuid not null references public.makers(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (thread_id, maker_id)
+);
+
+alter table public.thread_upvotes enable row level security;
+
+drop policy if exists "thread_upvotes_select_public" on public.thread_upvotes;
+create policy "thread_upvotes_select_public" on public.thread_upvotes for select using (true);
+
+drop policy if exists "thread_upvotes_insert_own" on public.thread_upvotes;
+create policy "thread_upvotes_insert_own" on public.thread_upvotes for insert with check (auth.uid() = maker_id);
+
+drop policy if exists "thread_upvotes_delete_own_or_admin" on public.thread_upvotes;
+create policy "thread_upvotes_delete_own_or_admin" on public.thread_upvotes for delete using (auth.uid() = maker_id or public.is_admin());
+
 -- Explicit table grants (required on newer Supabase projects alongside RLS)
 grant usage on schema public to anon, authenticated;
-grant select on public.makers, public.creations, public.creation_reactions, public.creation_comments, public.threads, public.thread_posts, public.guestbook_notes, public.shouts to anon;
-grant select, insert, update, delete on public.makers, public.creations, public.creation_reactions, public.creation_comments, public.threads, public.thread_posts, public.guestbook_notes, public.shouts to authenticated;
+grant select on public.makers, public.creations, public.creation_reactions, public.creation_comments, public.threads, public.thread_posts, public.thread_upvotes, public.guestbook_notes, public.shouts to anon;
+grant select, insert, update, delete on public.makers, public.creations, public.creation_reactions, public.creation_comments, public.threads, public.thread_posts, public.thread_upvotes, public.guestbook_notes, public.shouts to authenticated;
 
 -- --------------------------------------------------------------------------
 -- 5. Realtime Publication (Shoutbox)
