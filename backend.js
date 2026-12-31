@@ -179,7 +179,7 @@
         .from("makers")
         .select(hasCurrentStatusCol ? MAKER_SELECT_FULL : MAKER_SELECT_BASE)
         .order("created_at", { ascending: false });
-      if (res.error && hasCurrentStatusCol && String(res.error.message || "").includes("current_status")) {
+      if (res.error && hasCurrentStatusCol && (String(res.error.message || "").includes("current_status") || String(res.error.code || "") === "42703")) {
         hasCurrentStatusCol = false;
         res = await client.from("makers").select(MAKER_SELECT_BASE).order("created_at", { ascending: false });
       }
@@ -198,7 +198,7 @@
         .select(hasCurrentStatusCol ? MAKER_SELECT_FULL : MAKER_SELECT_BASE)
         .eq("id", userId)
         .maybeSingle();
-      if (res.error && hasCurrentStatusCol && String(res.error.message || "").includes("current_status")) {
+      if (res.error && hasCurrentStatusCol && (String(res.error.message || "").includes("current_status") || String(res.error.code || "") === "42703")) {
         hasCurrentStatusCol = false;
         res = await client.from("makers").select(MAKER_SELECT_BASE).eq("id", userId).maybeSingle();
       }

@@ -213,6 +213,7 @@
   const presenceTabKey = "tab_" + Math.random().toString(36).slice(2, 10);
   let dbStatus = isLiveBackend ? { ok: null, mode: "live", detail: "Checking..." } : { ok: false, mode: "demo", detail: "Local Demo" };
   let onboardingPromptShown = false;
+  let authSyncSeq = 0;
 
   const AVATAR_COLORS = ["#1d4b8f", "#2b2e34", "#3b5e43", "#4c3a75", "#8c3b3b", "#5c4a38", "#2f6f73", "#a66321"];
 
@@ -3404,18 +3405,61 @@
   }
 
   async function syncAuthSession(session) {
-    authUser = session ? session.user : null;
+    const seq = ++authSyncSeq;
+    const nextUser = session ? session.user : null;
+    authUser = nextUser;
     if (authUser && isLiveBackend) {
-      const { maker } = await BACKEND.fetchMakerById(authUser.id);
-      myMaker = maker || null;
-      if (myMaker) {
+      let res = await BACKEND.fetchMakerById(authUser.id);
+      if (seq !== authSyncSeq) return;
+
+      // Transient network/token-refresh error: never wipe a loaded profile or pop up Claim Handle
+      if (res.error) {
+        if (!myMaker || myMaker.id !== authUser.id) {
+          const cached = liveMakers.find((m) => m.id === authUser.id);
+          if (cached) {
+            myMaker = cached;
+            state.activeHandle = myMaker.handle;
+          }
+        }
+        renderAll();
+        return;
+      }
+
+      // If no row returned, retry once briefly in case auth session was still hydrating
+      if (!res.maker) {
+        const cached = liveMakers.find((m) => m.id === authUser.id);
+        if (cached) {
+          res = { maker: cached, error: null };
+        } else {
+          await new Promise((r) => setTimeout(r, 350));
+          if (seq !== authSyncSeq) return;
+          const retry = await BACKEND.fetchMakerById(authUser.id);
+          if (seq !== authSyncSeq) return;
+          if (retry.error) {
+            renderAll();
+            return;
+          }
+          res = retry;
+        }
+      }
+
+      if (res.maker) {
+        myMaker = res.maker;
         state.activeHandle = myMaker.handle;
-      } else if (!onboardingPromptShown) {
-        onboardingPromptShown = true;
-        openProfileEditorModal({ onboarding: true });
+        onboardingPromptShown = false;
+      } else if (myMaker && myMaker.id === authUser.id) {
+        // Keep already-loaded profile for this same user
+        state.activeHandle = myMaker.handle;
+      } else {
+        myMaker = null;
+        if (!onboardingPromptShown) {
+          onboardingPromptShown = true;
+          openProfileEditorModal({ onboarding: true });
+        }
       }
       await refreshLiveMakers();
       await refreshLiveCreations();
+      if (seq !== authSyncSeq) return;
     } else {
       myMaker = null;
       liveReacted = {};
