@@ -3,7 +3,7 @@
    Always shows fresh updates when online, falls back to cache offline.
    ========================================================================== */
 
-const CACHE_NAME = "newdevs-pwa-v15";
+const CACHE_NAME = "newdevs-pwa-v16";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
