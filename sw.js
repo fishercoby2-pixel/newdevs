@@ -3,10 +3,11 @@
    Always shows fresh updates when online, falls back to cache offline.
    ========================================================================== */
 
-const CACHE_NAME = "newdevs-pwa-v14";
+const CACHE_NAME = "newdevs-pwa-v15";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
+  "./unity-ai-guide.html",
   "./styles.css",
   "./config.js",
   "./backend.js",

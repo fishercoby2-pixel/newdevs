@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Unity 6 + Unity AI Generators Guide — NewDevs</title>
+  <meta name="description" content="Step-by-step guide to building a 3D anime arena fighter in Unity 6 with Unity CLI, Unity AI Generators, and the exact 8-phase Spark-style workflow.">
+  <meta name="theme-color" content="#2b2e34">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=IBM+Plex+Mono:wght@400;600;700&family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .guide-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 250px;
+      gap: 12px;
+      padding: 12px;
+    }
+    @media (max-width: 820px) {
+      .guide-layout { grid-template-columns: 1fr; }
+      .guide-toc-wrap { order: -1; }
+    }
+    .guide-hero {
+      background: var(--surface-paper);
+      border: 2px solid var(--chrome-dark);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 12px;
+      box-shadow: 0 3px 0 rgba(0,0,0,0.12);
+    }
+    .guide-kicker {
+      display: inline-block;
+      font-family: var(--font-8bit);
+      font-size: 8.5px;
+      background: var(--chrome-dark);
+      color: var(--ink-on-dark);
+      padding: 4px 8px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      letter-spacing: 0.04em;
+    }
+    .guide-hero h2 {
+      font-family: var(--font-web20);
+      font-size: 22px;
+      margin: 2px 0 6px;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+    .guide-hero p {
+      margin: 0 0 10px;
+      color: var(--ink-secondary);
+      font-size: 11.5px;
+    }
+    .guide-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .guide-badge {
+      background: var(--accent-tint);
+      border: 1px solid var(--border-mid);
+      color: var(--accent);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .guide-section {
+      margin-bottom: 12px;
+      scroll-margin-top: 14px;
+    }
+    .guide-step-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .guide-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      color: var(--ink-on-dark);
+      cursor: pointer;
+      user-select: none;
+    }
+    .guide-check input {
+      margin: 0;
+      accent-color: #ffd166;
+      cursor: pointer;
+    }
+    .code-wrap {
+      position: relative;
+      background: #1b1e24;
+      color: #f0f2f5;
+      border: 2px solid var(--chrome-dark);
+      border-radius: 8px;
+      margin: 8px 0 10px;
+      overflow: hidden;
+    }
+    .code-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #2b2e34;
+      color: #d6d9e0;
+      padding: 4px 8px;
+      font-size: 9.5px;
+      font-family: var(--font-meta);
+      border-bottom: 1px solid #3f444e;
+    }
+    .copy-btn {
+      background: var(--accent);
+      color: #fff;
+      border: 1px solid #6b9ce6;
+      border-radius: 5px;
+      padding: 2px 8px;
+      font-size: 9.5px;
+      font-weight: 700;
+      font-family: var(--font-meta);
+    }
+    .copy-btn:hover { background: var(--accent-hover); }
+    .copy-btn.copied { background: var(--online); border-color: #7bd689; }
+    .code-wrap pre {
+      margin: 0;
+      padding: 10px;
+      overflow-x: auto;
+      font-family: var(--font-body);
+      font-size: 11px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .callout {
+      background: #fff9e6;
+      border: 1px solid #d4b96a;
+      border-left: 4px solid #b58918;
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin: 8px 0;
+      font-size: 11px;
+      color: #3a2e10;
+    }
+    .callout.info {
+      background: var(--accent-tint);
+      border-color: #9ab5db;
+      border-left-color: var(--accent);
+      color: #162a47;
+    }
+    .callout strong { font-weight: 700; }
+    .guide-list {
+      margin: 6px 0 8px;
+      padding-left: 18px;
+    }
+    .guide-list li {
+      margin-bottom: 4px;
+    }
+    .phase-card {
+      background: var(--surface-panel);
+      border: 1px solid var(--border-outer);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      overflow: hidden;
+    }
+    .phase-card summary {
+      padding: 8px 10px;
+      cursor: pointer;
+      font-weight: 700;
+      font-family: var(--font-web20);
+      font-size: 12.5px;
+      color: var(--ink);
+      background: #e9e6dc;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .phase-card summary::-webkit-details-marker { display: none; }
+    .phase-card[open] summary {
+      border-bottom: 1px solid var(--border-mid);
+      background: var(--accent-tint);
+      color: var(--accent);
+    }
+    .phase-body {
+      padding: 10px;
+      background: var(--surface-paper);
+    }
+    .phase-tag {
+      font-family: var(--font-meta);
+      font-size: 9.5px;
+      background: var(--chrome-dark);
+      color: #fff;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .toc-list li {
+      margin-bottom: 5px;
+    }
+    .toc-list a {
+      text-decoration: none;
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 6px;
+      border-radius: 5px;
+      font-size: 11px;
+      color: var(--ink);
+    }
+    .toc-list a:hover {
+      background: var(--accent-tint);
+      color: var(--accent);
+    }
+    .progress-track {
+      height: 10px;
+      border-radius: 999px;
+      background: var(--surface-well);
+      border: 1px solid var(--border-outer);
+      overflow: hidden;
+      margin: 6px 0 4px;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #1d4b8f, #3b7a47);
+      transition: width 0.2s ease;
+    }
+    .trouble-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10.5px;
+      margin-top: 6px;
+    }
+    .trouble-table th,
+    .trouble-table td {
+      border: 1px solid var(--border-mid);
+      padding: 6px 7px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .trouble-table th {
+      background: var(--surface-panel);
+      font-weight: 700;
+    }
+    .trouble-table code {
+      background: var(--surface-well);
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-family: var(--font-meta);
+      font-size: 10px;
+    }
+    .guide-footer-note {
+      text-align: center;
+      font-size: 10.5px;
+      color: var(--ink-secondary);
+      padding: 10px;
+      border-top: 1px solid var(--border-mid);
+      background: var(--surface-panel);
+      border-radius: 0 0 10px 10px;
+    }
+    .guide-inline-code {
+      background: var(--surface-well);
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-family: var(--font-meta);
+      font-size: 10.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="page-shell">
+    <!-- Top Utility Strip -->
+    <div class="utility-bar">
+      <div class="utility-left">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span><strong>NewDevs</strong> Maker Guides</span>
+        <span class="sep">|</span>
+        <a href="index.html" class="link-btn-light">&lt;&lt; Back to Clubhouse</a>
+      </div>
+      <div class="utility-right">
+        <span class="mono">GUIDE #01</span>
+        <span class="sep">|</span>
+        <span id="guide-progress-top" class="mono">0/6 steps done</span>
+      </div>
+    </div>
+
+    <!-- Portal Masthead -->
+    <header class="masthead">
+      <a href="index.html" class="brand">
+        <svg class="brand-emblem" width="44" height="44" viewBox="0 0 22 22" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="0" y="0" width="22" height="22" fill="#2b2e34"/>
+          <rect x="1" y="1" width="20" height="20" fill="#f9f8f4"/>
+          <rect x="2" y="2" width="18" height="4" fill="#2b2e34"/>
+          <rect x="3" y="3" width="2" height="2" fill="#eeece4"/>
+          <rect x="6" y="3" width="2" height="2" fill="#1d4b8f"/>
+          <rect x="4" y="8" width="2" height="10" fill="#1b1d21"/>
+          <rect x="6" y="10" width="2" height="2" fill="#1b1d21"/>
+          <rect x="8" y="12" width="2" height="2" fill="#1b1d21"/>
+          <rect x="10" y="14" width="2" height="2" fill="#1b1d21"/>
+          <rect x="12" y="8" width="2" height="10" fill="#1b1d21"/>
+          <rect x="16" y="16" width="3" height="2" fill="#1d4b8f"/>
+          <rect x="16" y="8" width="2" height="2" fill="#52555d"/>
+          <rect x="17" y="10" width="2" height="2" fill="#52555d"/>
+          <rect x="16" y="12" width="2" height="2" fill="#52555d"/>
+        </svg>
+        <div class="brand-text">
+          <h1 class="brand-title">NewDevs</h1>
+          <div class="brand-tagline">Field Guide &middot; Unity 6 + Unity AI Generators</div>
+        </div>
+      </a>
+      <div class="masthead-actions">
+        <a href="index.html" class="bevel-btn" style="text-decoration:none;display:inline-flex;align-items:center;">&lt;&lt; Clubhouse</a>
+        <a href="#prompts" class="bevel-btn bevel-btn-primary" style="text-decoration:none;display:inline-flex;align-items:center;">Jump to 8 Prompts</a>
+      </div>
+    </header>
+
+    <!-- Main Two-Column Guide Body -->
+    <div class="guide-layout">
+      <main>
+        <!-- Hero -->
+        <section class="guide-hero">
+          <span class="guide-kicker">BUILD GUIDE &middot; ELEMENT CLASH</span>
+          <h2>Unity 6 + Unity CLI + Unity AI Generators Setup</h2>
+          <p>How to wire up Unity&rsquo;s official CLI and AI Generators inside a real local <strong>Unity 6</strong> project &mdash; the exact pipeline behind <em>Element Clash</em>: concept art &rarr; image-to-3D &rarr; Humanoid auto-rig &rarr; text-to-motion martial arts &rarr; video-to-sprite-sheets &amp; an 8-phase build roadmap.</p>
+          <div class="guide-badges">
+            <span class="guide-badge">Unity 6 LTS (6000.0+)</span>
+            <span class="guide-badge">Unity CLI 1.4.0</span>
+            <span class="guide-badge">unity-ai 0.4.0-beta.1</span>
+            <span class="guide-badge">MCP Ready</span>
+            <span class="guide-badge">8 Copy-Paste Prompts</span>
+          </div>
+        </section>
+
+        <!-- Step 1 -->
+        <section class="portal-box guide-section" id="step-1">
+          <div class="box-titlebar guide-step-head">
+            <span>Step 1 &middot; Install Unity CLI &amp; FFmpeg (Windows PowerShell)</span>
+            <label class="guide-check"><input type="checkbox" data-step="s1"> done</label>
+          </div>
+          <div class="box-content">
+            <p>Unity distributes a standalone native CLI binary (<code class="guide-inline-code">unity</code>). Install it once from PowerShell:</p>
+            <div class="code-wrap">
+              <div class="code-bar"><span>PowerShell &middot; Official Installer</span><button type="button" class="copy-btn" data-copy="cmd-install">Copy</button></div>
+              <pre id="cmd-install">$env:UNITY_CLI_CHANNEL='beta'; irm https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.ps1 | iex</pre>
+            </div>
+            <p>Or use WinGet instead:</p>
+            <div class="code-wrap">
+              <div class="code-bar"><span>PowerShell &middot; WinGet Alternative</span><button type="button" class="copy-btn" data-copy="cmd-winget">Copy</button></div>
+              <pre id="cmd-winget">winget install Unity.UnityCLI</pre>
+            </div>
+            <p>Recommended bonus tool for free local sprite-sheet &amp; video frame conversion (used by the AI Generators skill):</p>
+            <div class="code-wrap">
+              <div class="code-bar"><span>PowerShell &middot; Install FFmpeg</span><button type="button" class="copy-btn" data-copy="cmd-ffmpeg">Copy</button></div>
+              <pre id="cmd-ffmpeg">winget install Gyan.FFmpeg</pre>
+            </div>
+            <div class="callout info">
+              <strong>Restart PowerShell</strong> after installing so your <code class="guide-inline-code">PATH</code> refreshes and <code class="guide-inline-code">unity</code> is recognized.
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 2 -->
+        <section class="portal-box guide-section" id="step-2">
+          <div class="box-titlebar guide-step-head">
+            <span>Step 2 &middot; Sign In, Install the AI Plugin &amp; Set Your Org</span>
+            <label class="guide-check"><input type="checkbox" data-step="s2"> done</label>
+          </div>
+          <div class="box-content">
+            <p>Log in to your Unity account, install the official <code class="guide-inline-code">ai</code> plugin (which also registers the MCP server for Antigravity, Cursor, Codex, Claude Desktop, and Copilot), and list your org IDs:</p>
+            <div class="code-wrap">
+              <div class="code-bar"><span>PowerShell &middot; Auth &amp; Plugin</span><button type="button" class="copy-btn" data-copy="cmd-auth">Copy</button></div>
+              <pre id="cmd-auth">unity auth login
+unity plugin install ai
+unity cloud org</pre>
+            </div>
+            <p>Copy your numeric <strong>ID</strong> (the <code class="guide-inline-code">genesisId</code> column) from <code class="guide-inline-code">unity cloud org</code> and set it as default <strong>without angle brackets</strong>:</p>
+            <div class="code-wrap">
+              <div class="code-bar"><span>PowerShell &middot; Example (swap in YOUR org ID)</span><button type="button" class="copy-btn" data-copy="cmd-org">Copy</button></div>
+              <pre id="cmd-org">unity cloud org set-default 1234567890123</pre>
+            </div>
+            <div class="callout">
+              <strong>Gotcha:</strong> Do not paste <code class="guide-inline-code">&lt;id-or-name&gt;</code> literally &mdash; PowerShell reserves <code class="guide-inline-code">&lt;</code> and throws a parser error.
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 3 -->
+        <section class="portal-box guide-section" id="step-3">
+          <div class="box-titlebar guide-step-head">
+            <span>Step 3 &middot; Run <code style="color:#ffd166;">unity ai doctor</code> &amp; Verify Your Seat</span>
+            <label class="guide-check"><input type="checkbox" data-step="s3"> done</label>
+          </div>
+          <div class="box-content">
+            <p>Run the built-in diagnostic check to confirm auth, org settings, catalog access, and available credits:</p>
+            <div class="code-wrap">
+              <div class="code-bar"><span>PowerShell &middot; Health Check</span><button type="button" class="copy-btn" data-copy="cmd-doctor">Copy</button></div>
+              <pre id="cmd-doctor">unity ai doctor</pre>
+            </div>
+            <p>What you want to see:</p>
+            <ul class="guide-list">
+              <li><strong>auth:</strong> <code class="guide-inline-code">pass</code> &mdash; token obtained for your Unity account.</li>
+              <li><strong>org:</strong> <code class="guide-inline-code">pass</code> &mdash; your default org ID is set.</li>
+              <li><strong>service:</strong> <code class="guide-inline-code">pass</code> &mdash; <code class="guide-inline-code">generators.ai.unity.com</code> returns the model catalog (e.g. 71 models).</li>
+              <li><strong>org-settings:</strong> <code class="guide-inline-code">pass</code> &mdash; <code class="guide-inline-code">canSpendPoints: true</code>.</li>
+              <li><strong>points:</strong> <code class="guide-inline-code">pass</code> &mdash; shows your live Unity Credits balance.</li>
+            </ul>
+            <div class="callout">
+              <strong>If you get <code class="guide-inline-code">NO_SUBSCRIPTION</code> even though you have credits:</strong> Check that your Unity ID has an active <strong>Unity AI seat</strong> assigned in your org on <code class="guide-inline-code">cloud.unity.com/home/organizations/YOUR_ORG_ID/ai/points</code>. Once assigned, rerun <code class="guide-inline-code">unity ai doctor</code>.
+            </div>
+            <div class="callout info">
+              <strong>Restart your AI editor/agent</strong> after <code class="guide-inline-code">unity plugin install ai</code> so the newly registered <strong>Unity AI Generators MCP</strong> server loads cleanly.
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 4 -->
+        <section class="portal-box guide-section" id="step-4">
+          <div class="box-titlebar guide-step-head">
+            <span>Step 4 &middot; Bootstrap a Clean Unity 6 Project</span>
+            <label class="guide-check"><input type="checkbox" data-step="s4"> done</label>
+          </div>
+          <div class="box-content">
+            <p>When creating a bare Unity 6 project via CLI (<code class="guide-inline-code">-createProject</code>), make sure <code class="guide-inline-code">com.unity.ugui</code> is included in <code class="guide-inline-code">Packages/manifest.json</code> so <code class="guide-inline-code">UnityEngine.UI</code> (<code class="guide-inline-code">Image</code>, <code class="guide-inline-code">Text</code>, <code class="guide-inline-code">Canvas</code>) compiles immediately:</p>
+            <div class="code-wrap">
+              <div class="code-bar"><span>Packages/manifest.json (dependencies snippet)</span><button type="button" class="copy-btn" data-copy="cmd-manifest">Copy</button></div>
+              <pre id="cmd-manifest">{
+  "dependencies": {
+    "com.unity.ugui": "2.0.0",
+    "com.unity.ai.generators": "1.0.0"
+  }
+}</pre>
+            </div>
+            <ul class="guide-list">
+              <li>Add <strong>URP</strong> (<code class="guide-inline-code">com.unity.render-pipelines.universal</code>) when you hit <strong>Phase 5</strong> for shader-graph flipbooks, ink outlines, bloom, vignette, and color grading.</li>
+              <li>Check <code class="guide-inline-code">activeInputHandler</code> in <code class="guide-inline-code">ProjectSettings/ProjectSettings.asset</code>: <code class="guide-inline-code">0</code> = classic <code class="guide-inline-code">UnityEngine.Input</code>, <code class="guide-inline-code">2</code> = both old &amp; new Input System.</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Step 5 -->
+        <section class="portal-box guide-section" id="step-5">
+          <div class="box-titlebar guide-step-head">
+            <span>Step 5 &middot; The Spark-Style Asset &amp; Animation Pipeline</span>
+            <label class="guide-check"><input type="checkbox" data-step="s5"> done</label>
+          </div>
+          <div class="box-content">
+            <ul class="guide-list">
+              <li><strong>Fighters (3D Models):</strong> Generate concept art first &rarr; feed into <strong>Image-to-3D</strong> (standing in an A-pose, ~15k triangles) &rarr; <strong>Auto-Rig</strong> with a shared <strong>Humanoid</strong> skeleton so every animation retargets across all 8 fighters.</li>
+              <li><strong>Text-to-Motion Tips:</strong>
+                <ul>
+                  <li>Always write <strong>&ldquo;in place&rdquo;</strong> &mdash; your game code handles movement, not root drift.</li>
+                  <li>One clear action per clip (<em>&ldquo;one sharp flying knee strike forward from a fighting stance, in place&rdquo;</em> beats asking for a full combo).</li>
+                  <li>Describe body parts explicitly (<em>&ldquo;knees bent, fists low by the thighs&rdquo;</em>) rather than vague vibes.</li>
+                  <li>Use only the clean slice of a clip (e.g. skip a trailing hop on a slide) and trigger damage on the exact frame the limb hits full extension.</li>
+                </ul>
+              </li>
+              <li><strong>FX Sprite Sheets:</strong> Generate short element videos (fire, water, wind) &rarr; slice into frame grids with FFmpeg &rarr; play on flat additive-glow billboard cards. Use real 3D boulders for earth.</li>
+              <li><strong>Always Inspect Pose Sheets:</strong> Freeze copies of a fighter at <strong>7 moments of a move</strong> and screenshot them. Text-to-motion clips occasionally curl into a ball or flip upside down &mdash; inspect before wiring!</li>
+            </ul>
+            <div class="callout">
+              <strong>Golden Rule:</strong> Never pile on particles and extra attacks before real skeletal animations are playing and visually verified.
+            </div>
+          </div>
+        </section>
+
+        <!-- Step 6: 8 Phase Prompts -->
+        <section class="portal-box guide-section" id="prompts">
+          <div class="box-titlebar guide-step-head">
+            <span>Step 6 &middot; All 8 Element Clash Build Prompts (Copy-Paste)</span>
+            <label class="guide-check"><input type="checkbox" data-step="s6"> done</label>
+          </div>
+          <div class="box-content">
+            <p style="margin-top:0;">Paste these into your AI coding assistant <strong>one phase at a time</strong>. Test each phase and fix anything broken before moving to the next.</p>
+
+            <details class="phase-card" open>
+              <summary><span>Phase 1 &middot; Core Fighter &amp; Arena</span><span class="phase-tag">FOUNDATION</span></summary>
+              <div class="phase-body">
+                <div class="code-wrap">
+                  <div class="code-bar"><span>Prompt 1 / 8</span><button type="button" class="copy-btn" data-copy="p1">Copy Prompt</button></div>
+                  <pre id="p1">Build an original 3D anime-style arena fighting game called "Element Clash", where martial artists bend fire, water, earth or air. Start with one circular stone arena (about 27 m across) on a floating island, a third-person camera behind the player that keeps both fighters in view, and two fighters: the player and a computer opponent. Controls: WASD to move relative to the opponent, Space to jump (double jump, hold Space to float down slowly), Shift to dash, left click to punch, right click for a heavy attack, C to guard. Each fighter has a health bar (100) and an energy ("ki") bar; holding X charges ki. Add a computer opponent that approaches, strikes, guards and backs off. A round ends at 0 health with a "K.O." message and Enter for a rematch. Use simple styled shapes in a consistent palette as placeholders.</pre>
+                </div>
+              </div>
+            </details>
+
+            <details class="phase-card">
+              <summary><span>Phase 2 &middot; The Eight Benders &amp; Select Screen</span><span class="phase-tag">ROSTER</span></summary>
+              <div class="phase-body">
+                <div class="code-wrap">
+                  <div class="code-bar"><span>Prompt 2 / 8</span><button type="button" class="copy-btn" data-copy="p2">Copy Prompt</button></div>
+                  <pre id="p2">Add eight original fighters, two per element, each with its own name, look and personality: Cinder (fire, relentless rushdown), Blaze (fire, heavy brawler), Marin (water, calm zoning), Nerissa (water, slippery healer), Bram (earth, slow unshakeable tank), Terra (earth, in-your-face boxer), Zephi (air, fastest, triple jump) and Lyra (air, graceful long range). Generate original concept art, turn each into a rigged humanoid 3D model with a shared skeleton, and give each different speed, toughness, power, intro line and victory line. Build a character-select screen: eight portrait cards, keys 1-8 or click to preview the fighter standing on the stage, a panel with their style, moves and stat bars, and a FIGHT button.</pre>
+                </div>
+              </div>
+            </details>
+
+            <details class="phase-card">
+              <summary><span>Phase 3 &middot; Moves &amp; Combos</span><span class="phase-tag">COMBAT</span></summary>
+              <div class="phase-body">
+                <div class="code-wrap">
+                  <div class="code-bar"><span>Prompt 3 / 8</span><button type="button" class="copy-btn" data-copy="p3">Copy Prompt</button></div>
+                  <pre id="p3">Give every fighter a deep move set. Punch chains (punch, punch, knee, elbow, kick), a launcher that sends the opponent up and lets you jump to chase, aerial chains with a spinning finisher, and a slam back to the ground. Direction plus heavy changes the move: forward for a knee, back for a sweep. E fires a projectile; repeated presses cycle through the fighter's own three projectile shapes, and holding forward or back picks one. Add a unique Q special, T signature move and R ultimate (costs 60 ki) for each fighter, plus F (quick) and G (power) moves of their own. Only one fighter, Blaze, uses dragon-shaped attacks. Add a portrait cut-in banner with the move name when an ultimate starts.</pre>
+                </div>
+              </div>
+            </details>
+
+            <details class="phase-card">
+              <summary><span>Phase 4 &middot; Martial-Arts Animation</span><span class="phase-tag">MOTION</span></summary>
+              <div class="phase-body">
+                <div class="code-wrap">
+                  <div class="code-bar"><span>Prompt 4 / 8</span><button type="button" class="copy-btn" data-copy="p4">Copy Prompt</button></div>
+                  <pre id="p4">Replace placeholder motion with real martial-arts animation generated from text, shared across all eight fighters through humanoid retargeting. Each element bends in its own style: flowing tai chi for water, sharp Shaolin-style strikes for fire, rooted Hung Gar stances for earth, circling baguazhang for air. Give each fighter a different ready stance. Add an explosive low forward-lunge dash and a back hop when dashing away, a mid-air pose, a crouched landing, small and big hit reactions, and a knockout that stays down. Time each attack so damage lands on the frame where the limb is fully extended. Keep fighters from overlapping by holding a minimum distance between them.</pre>
+                </div>
+              </div>
+            </details>
+
+            <details class="phase-card">
+              <summary><span>Phase 5 &middot; Effects &amp; Anime Style</span><span class="phase-tag">LOOK</span></summary>
+              <div class="phase-body">
+                <div class="code-wrap">
+                  <div class="code-bar"><span>Prompt 5 / 8</span><button type="button" class="copy-btn" data-copy="p5">Copy Prompt</button></div>
+                  <pre id="p5">Give the game a clean anime look. Elements use animated, realistic-looking effects: fire, water and wind as looping animated sprite sheets made from short generated videos, and real 3D boulders for earth. Keep effects restrained so the fighters stay visible, with no solid-colour streaks. Add a faint fading trail behind projectiles, faint glowing afterimages when dashing (reuse prepared copies to avoid lag), ink outlines on characters and scenery, speed lines and a split-second hit freeze on heavy blows, a bright anime sky and colour grading. Add sound effects for hits, casts, dashes, blocks and a gong, plus energetic battle music.</pre>
+                </div>
+              </div>
+            </details>
+
+            <details class="phase-card">
+              <summary><span>Phase 6 &middot; Stamina, Rounds &amp; Glass HUD</span><span class="phase-tag">SYSTEMS</span></summary>
+              <div class="phase-body">
+                <div class="code-wrap">
+                  <div class="code-bar"><span>Prompt 6 / 8</span><button type="button" class="copy-btn" data-copy="p6">Copy Prompt</button></div>
+                  <pre id="p6">Add a stamina bar under ki: dashing, jumping, attacks, F and G moves and holding guard drain it, and it refills after a short rest. At zero the fighter is winded for 1.6 seconds and can't dash, jump, attack or guard. Add a slide (Ctrl) that ducks under body-height projectiles and trips the opponent. Make matches best of three rounds with round markers, and tune damage so fights last a while. Add a training mode (M on the select screen) where health and ki refill, H toggles whether the opponent fights back, and B returns to the select screen. Restyle all menus and the HUD as animated frosted-glass panels with a moving shine and health bars that drain smoothly.</pre>
+                </div>
+              </div>
+            </details>
+
+            <details class="phase-card">
+              <summary><span>Phase 7 &middot; Ascension Mega Forms</span><span class="phase-tag">MEGA</span></summary>
+              <div class="phase-body">
+                <div class="code-wrap">
+                  <div class="code-bar"><span>Prompt 7 / 8</span><button type="button" class="copy-btn" data-copy="p7">Copy Prompt</button></div>
+                  <pre id="p7">Add an original mega form called "Ascension": press Z with a full ki bar. After a burst of light, the fighter glows in their element's colour with a constant aura for 15 seconds, deals 30% more damage, moves 15% faster, spends half the stamina and takes less damage. While ascended, R becomes that fighter's unique mega move (for example "Solar Cataclysm" or "World Breaker"): their ultimate at full power, a storm of their element closing in on the opponent, and a final blow, after which the form ends. The computer opponent ascends and uses mega moves too.</pre>
+                </div>
+              </div>
+            </details>
+
+            <details class="phase-card">
+              <summary><span>Phase 8 &middot; Open World &amp; Progression</span><span class="phase-tag">WORLD</span></summary>
+              <div class="phase-body">
+                <div class="code-wrap">
+                  <div class="code-bar"><span>Prompt 8 / 8</span><button type="button" class="copy-btn" data-copy="p8">Copy Prompt</button></div>
+                  <pre id="p8">Add an Open World mode (O on the select screen): four themed lands for fire, water, earth and air around a central plaza, linked by paths and decorated with gates, statues, trees and floating islands, with a free-turning camera (arrow keys). The seven other benders stand in their lands; walk up and press Enter to fight one in a single round. Add training: wooden dummies to strike (Strength), target gongs to hit with blasts (Bending), and glowing wind orbs to dash or slide through (Agility). Training, fights and quests give XP toward levels (max 20) and skill levels (max 10) that make the player stronger in this mode only. Add an eight-quest chain, from training to beating all seven rivals, shown in an on-screen tracker, plus a quest shrine in the plaza that shows the journal. Save progress between sessions.</pre>
+                </div>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- Troubleshooting -->
+        <section class="portal-box guide-section" id="troubleshooting">
+          <div class="box-titlebar">
+            <span>Troubleshooting Cheatsheet (Real Fixes)</span>
+            <span class="mono">[FAQ]</span>
+          </div>
+          <div class="box-content">
+            <table class="trouble-table">
+              <thead>
+                <tr>
+                  <th>Symptom</th>
+                  <th>Fix</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>unity : The term 'unity' is not recognized</code></td>
+                  <td>Install Unity CLI first (Step 1), then close and reopen PowerShell so <code>PATH</code> refreshes.</td>
+                </tr>
+                <tr>
+                  <td><code>The '&lt;' operator is reserved</code></td>
+                  <td>Remove the angle brackets and use your real numeric org ID from <code>unity cloud org</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>NO_SUBSCRIPTION</code> / <code>canSpendPoints: false</code></td>
+                  <td>You may have credits on the org without a Unity AI seat assigned to your user. Assign a seat on Unity Cloud, then rerun <code>unity ai doctor</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>FFMPEG_NOT_ON_PATH</code> warning</td>
+                  <td>Install via <code>winget install Gyan.FFmpeg</code> and open a new terminal (only needed for free local sprite-sheet/video conversion).</td>
+                </tr>
+                <tr>
+                  <td><code>UnityEngine.UI</code> missing in bare Unity 6 project</td>
+                  <td>Add <code>"com.unity.ugui": "2.0.0"</code> to <code>Packages/manifest.json</code> (Step 4).</td>
+                </tr>
+                <tr>
+                  <td>Animations look stuck on Idle</td>
+                  <td>Inspect clips frame-by-frame with a 7-frame pose sheet; avoid restarting stopped animation groups and check instantiated clip name prefixes.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+
+      <!-- Sidebar TOC & Progress -->
+      <aside class="guide-toc-wrap">
+        <section class="portal-box" style="position:sticky;top:12px;">
+          <div class="box-titlebar">
+            <span>Guide Progress</span>
+            <span class="mono" id="guide-progress-pct">0%</span>
+          </div>
+          <div class="box-content">
+            <div class="progress-track"><div class="progress-fill" id="guide-progress-fill"></div></div>
+            <div style="font-size:10px;color:var(--ink-secondary);margin-bottom:10px;" id="guide-progress-label">0 of 6 steps checked off (saved locally)</div>
+            <ul class="toc-list">
+              <li><a href="#step-1"><span>1. Install CLI &amp; FFmpeg</span><span class="mono">&gt;</span></a></li>
+              <li><a href="#step-2"><span>2. Auth, AI Plugin &amp; Org</span><span class="mono">&gt;</span></a></li>
+              <li><a href="#step-3"><span>3. Verify with Doctor</span><span class="mono">&gt;</span></a></li>
+              <li><a href="#step-4"><span>4. Unity 6 Project Setup</span><span class="mono">&gt;</span></a></li>
+              <li><a href="#step-5"><span>5. Asset &amp; Motion Pipeline</span><span class="mono">&gt;</span></a></li>
+              <li><a href="#prompts"><span>6. All 8 Build Prompts</span><span class="mono">&gt;</span></a></li>
+              <li><a href="#troubleshooting"><span>Troubleshooting FAQ</span><span class="mono">&gt;</span></a></li>
+            </ul>
+            <div style="margin-top:10px;display:flex;gap:6px;">
+              <button type="button" class="bevel-btn" id="reset-checks-btn" style="width:100%;">Reset Checklist</button>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="guide-footer-note">
+      <strong>NewDevs</strong> Maker Guide &middot; Written from our live Unity 6 + Element Clash build &middot; <a href="index.html">Return to Clubhouse</a>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const STORE_KEY = 'newdevs_unity_ai_guide_checks_v1';
+      const checks = Array.from(document.querySelectorAll('input[data-step]'));
+
+      function loadState() {
+        try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); }
+        catch (_) { return {}; }
+      }
+      function saveState(obj) {
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(obj)); } catch (_) {}
+      }
+      function updateProgress() {
+        const total = checks.length;
+        const done = checks.filter((c) => c.checked).length;
+        const pct = total ? Math.round((done / total) * 100) : 0;
+        document.getElementById('guide-progress-fill').style.width = pct + '%';
+        document.getElementById('guide-progress-pct').textContent = pct + '%';
+        document.getElementById('guide-progress-label').textContent = done + ' of ' + total + ' steps checked off (saved locally)';
+        document.getElementById('guide-progress-top').textContent = done + '/' + total + ' steps done';
+      }
+
+      const saved = loadState();
+      checks.forEach((cb) => {
+        cb.checked = Boolean(saved[cb.dataset.step]);
+        cb.addEventListener('change', () => {
+          const next = loadState();
+          next[cb.dataset.step] = cb.checked;
+          saveState(next);
+          updateProgress();
+        });
+      });
+      updateProgress();
+
+      document.getElementById('reset-checks-btn').addEventListener('click', () => {
+        checks.forEach((cb) => { cb.checked = false; });
+        saveState({});
+        updateProgress();
+      });
+
+      document.querySelectorAll('.copy-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const pre = document.getElementById(btn.dataset.copy);
+          if (!pre) return;
+          const text = pre.textContent;
+          const orig = btn.textContent;
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch (_) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          btn.textContent = 'Copied!';
+          btn.classList.add('copied');
+          setTimeout(() => {
+            btn.textContent = orig;
+            btn.classList.remove('copied');
+          }, 1400);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
